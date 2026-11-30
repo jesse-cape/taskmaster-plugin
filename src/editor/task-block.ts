@@ -2,6 +2,12 @@ import { indentWidth, leadingWhitespace } from './text';
 
 export type CommandKind = 'description' | 'channel';
 
+/** Label drawn in place of the slash command while that line is not being edited. */
+export const DATA_TAG_LABEL: Record<CommandKind, string> = {
+	description: 'DESC',
+	channel: 'CHAN',
+};
+
 export interface TaskLine {
 	line: number;
 	indent: string;
@@ -17,6 +23,14 @@ export interface TaskCommand {
 	alias: string;
 	/** Text after the command word. */
 	body: string;
+}
+
+export interface CommandTerm {
+	kind: CommandKind;
+	/** Column of the leading slash. */
+	from: number;
+	/** Column after the command word, an optional colon, and one trailing space or tab. */
+	to: number;
 }
 
 export interface NestedItem {
@@ -82,6 +96,25 @@ export function parseSlashCommand(text: string): TaskCommand | null {
 		};
 	}
 	return null;
+}
+
+/** Slash command on a nested bullet, or null when the line is not one. */
+export function commandTermAt(
+	lines: readonly string[],
+	lineNumber: number,
+	tabSize: number,
+): CommandTerm | null {
+	const found = taskBlockAt(lines, lineNumber, tabSize);
+	const nested = found?.nested;
+	if (!nested || nested.line !== lineNumber || !nested.command) return null;
+
+	const line = lines[lineNumber] ?? '';
+	const from = nested.contentStart;
+	let to = from + 1 + nested.command.alias.length;
+	if (line.charAt(to) === ':') to += 1;
+	if (line.charAt(to) === ' ' || line.charAt(to) === '\t') to += 1;
+	if (to > line.length) return null;
+	return { kind: nested.command.kind, from, to };
 }
 
 export function parseNestedItem(line: string, lineNumber: number): NestedItem | null {

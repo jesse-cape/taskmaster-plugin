@@ -1,8 +1,7 @@
 import { completionStatus } from '@codemirror/autocomplete';
 import { syntaxTree } from '@codemirror/language';
-import { Prec, RangeSetBuilder, type Extension } from '@codemirror/state';
+import { Prec, type Extension } from '@codemirror/state';
 import {
-	Decoration,
 	type DecorationSet,
 	EditorView,
 	keymap,
@@ -10,7 +9,6 @@ import {
 	type ViewUpdate,
 } from '@codemirror/view';
 import {
-	commandKindAt,
 	tryBackspace,
 	tryEnter,
 	tryIndent,
@@ -18,12 +16,9 @@ import {
 	tryToggleCheckbox,
 	type EditorContext,
 } from './actions';
+import { buildDataTagDecorations, editingLinesKey } from './data-tag';
 import { applyToView, contextForView, readView } from './editing';
-import { isInsideFence } from './task-block';
 import type { DocumentState } from './text';
-
-const descriptionDecoration = Decoration.line({ class: 'taskmaster-description' });
-const channelDecoration = Decoration.line({ class: 'taskmaster-channel' });
 
 const BLOCKED_SYNTAX = new Set([
 	'FencedCode',
@@ -133,56 +128,25 @@ function commandLinePlugin(): Extension {
 	return ViewPlugin.fromClass(
 		class {
 			decorations: DecorationSet;
+			editingLines: string;
 
 			constructor(view: EditorView) {
-				this.decorations = buildCommandDecorations(view);
+				this.editingLines = editingLinesKey(view);
+				this.decorations = buildDataTagDecorations(view);
 			}
 
 			update(update: ViewUpdate): void {
-				if (update.docChanged || update.viewportChanged) {
-					this.decorations = buildCommandDecorations(update.view);
+				const editingLines = editingLinesKey(update.view);
+				if (
+					update.docChanged ||
+					update.viewportChanged ||
+					editingLines !== this.editingLines
+				) {
+					this.editingLines = editingLines;
+					this.decorations = buildDataTagDecorations(update.view);
 				}
 			}
 		},
 		{ decorations: (value) => value.decorations },
 	);
-}
-
-function buildCommandDecorations(view: EditorView): DecorationSet {
-	const builder = new RangeSetBuilder<Decoration>();
-	const doc = view.state.doc;
-	const ranges = view.visibleRanges;
-	const lastRange = ranges[ranges.length - 1];
-	if (!lastRange) return builder.finish();
-
-	const tabSize = view.state.tabSize || 4;
-	const lastLine = doc.lineAt(Math.min(lastRange.to, doc.length)).number;
-	const lines: string[] = [];
-	for (let line = 1; line <= lastLine; line++) lines.push(doc.line(line).text);
-
-	let lastAdded = -1;
-	for (const range of ranges) {
-		let pos = range.from;
-		while (pos <= range.to && pos <= doc.length) {
-			const line = doc.lineAt(pos);
-			const index = line.number - 1;
-			const kind = isInsideFence(lines, index)
-				? null
-				: commandKindAt(lines, index, tabSize);
-			const decoration =
-				kind === 'description'
-					? descriptionDecoration
-					: kind === 'channel'
-						? channelDecoration
-						: null;
-			if (decoration && line.from > lastAdded) {
-				builder.add(line.from, line.from, decoration);
-				lastAdded = line.from;
-			}
-			if (line.to >= doc.length) break;
-			pos = line.to + 1;
-		}
-	}
-
-	return builder.finish();
 }

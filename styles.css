@@ -1,8 +1,23 @@
-/* Slash-command bullets stay part of the task above them. */
-.markdown-source-view.mod-cm6 .cm-line.taskmaster-description {
-	color: var(--text-muted);
+/* Data tags stand in for a slash command until that line is edited. */
+.markdown-source-view.mod-cm6 .taskmaster-data-tag {
+	display: inline-block;
+	border-radius: 0.35em;
+	padding: 0 0.4em;
+	margin-right: 0.35em;
+	font-size: 0.75em;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	line-height: 1.5;
+	vertical-align: baseline;
+	white-space: nowrap;
 }
 
-.markdown-source-view.mod-cm6 .cm-line.taskmaster-channel {
-	color: var(--text-accent);
+.markdown-source-view.mod-cm6 .taskmaster-data-tag-description {
+	background-color: var(--taskmaster-desc-background, #4a5968);
+	color: var(--taskmaster-desc-text, #d4ebff);
+}
+
+.markdown-source-view.mod-cm6 .taskmaster-data-tag-channel {
+	background-color: var(--taskmaster-chan-background, #6b5648);
+	color: var(--taskmaster-chan-text, #ffd2ae);
 }

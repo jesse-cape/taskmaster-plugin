@@ -2,7 +2,7 @@
 
 Obsidian community plugin. Markdown tasks can hold any number of nested list items. A slash command on a nested bullet associates that line with the task above it.
 
-Manifest id is `taskmaster-plugin`. Do not change it. Version is `0.1.0` and has not been published to the community catalog.
+Manifest id is `taskmaster-plugin`. Do not change it. Version is `0.1.0` and has not been published to the community catalog. `minAppVersion` is `1.13.0` because the settings tab uses the declarative settings API.
 
 User-facing usage is in `README.md`. This file is the behavior contract for code changes.
 
@@ -40,6 +40,21 @@ A nested bullet (`-`, `*`, or `+`, and not itself a checkbox) may start with a s
 
 Plain nested bullets are notes. They still travel with the task for Enter and indent, because they sit in the block.
 
+### Data tags
+
+In the editor, a description or channel line draws a data tag in place of the slash command. The tag text is `DESC` for either description alias and `CHAN` for either channel alias. The replacement covers the slash and command word, a following colon, and one trailing space or tab. The detail text stays visible. The tag is a rounded rectangle.
+
+While the cursor or selection touches that line, remove the tag and show the slash command again.
+
+Default colors, overridable in **Settings → Taskmaster**:
+
+| Tag | Background | Text |
+| --- | --- | --- |
+| DESC | `#4A5968` faded grey-blue | `#D4EBFF` light blue |
+| CHAN | `#6B5648` faded grey-orange | `#FFD2AE` light orange |
+
+Settings keys are `descBackground`, `descText`, `chanBackground`, and `chanText`. Each value is a `#RRGGBB` color. Apply them as CSS variables on the window document so open editors update immediately. Clear those variables on unload.
+
 Fenced code blocks are not tasks. The editor keymap also skips read-only editors, IME composition, an open autocomplete menu, a non-empty selection, multiple cursors, and syntax nodes for fenced code, indented code, inline code, and frontmatter. When Vim state is exposed and insert mode is off, keys are left to Vim.
 
 ### Editing
@@ -61,7 +76,7 @@ Return control to Obsidian (`null` from the pure editors) whenever a case below 
 
 Command id `add-description`, name **Add description**. It inserts `{task indent}{indent unit}- /desc ` after the block, or moves the cursor to the end of the first description line. The id is stable.
 
-There is no settings tab. Command words are fixed.
+Command words are fixed. The settings tab changes data-tag colors only.
 
 New tasks copy the owning task's indent and marker. They do not copy a nested bullet's indent.
 
@@ -70,17 +85,19 @@ New tasks copy the owning task's indent and marker. They do not copy a nested bu
 Editor behavior is pure and tested without Obsidian. CodeMirror only reads the view, calls those functions, and applies the result.
 
 ```
-src/main.ts                 lifecycle, keymap, commands
+src/main.ts                 lifecycle, keymap, commands, settings
+src/settings.ts             data-tag colors and the settings tab
 src/commands.ts             add-description
-src/editor/task-block.ts    parse a task, nested lines, and slash commands
+src/editor/task-block.ts    parse a task, nested lines, slash commands, and the replaced term
 src/editor/actions.ts       Enter, Shift+Enter, Tab, Backspace, toggle
 src/editor/text.ts          indent width and line splices
 src/editor/editing.ts       apply a pure edit to an Obsidian editor or CodeMirror
-src/editor/extension.ts     keymap and command-line decoration
+src/editor/data-tag.ts      DESC and CHAN widgets
+src/editor/extension.ts     keymap and data-tag decorations
 tests/actions.test.ts       behavior contract; run with npm test
 ```
 
-`styles.css` mutes `/desc` lines (`taskmaster-description`) and tints `/channel` lines (`taskmaster-channel`).
+`styles.css` paints `.taskmaster-data-tag-description` and `.taskmaster-data-tag-channel` from the CSS variables in `settings.ts`. The tag is the only colored part of the line.
 
 When a key is handled, the CodeMirror selection is a position in the document after the change. Keep `changedLines` and the cursor offset in sync; `tests/actions.test.ts` checks that the splice reproduces the new lines.
 
@@ -110,7 +127,8 @@ This checkout already lives at `<vault>/.obsidian/plugins/taskmaster-plugin`. Re
 ## Manifest, commands, and settings
 
 - `manifest.json` needs `id`, `name`, `version` (`x.y.z`), `minAppVersion`, `description`, and `isDesktopOnly`.
-- Keep `minAppVersion` accurate. It is `1.4.0`. There is no settings tab right now.
+- Keep `minAppVersion` accurate. It is `1.13.0`.
+- The settings tab is declarative (`getSettingDefinitions`). Color changes persist with `saveData` and update the data-tag CSS variables.
 - On release, bump `manifest.json` and add the same version to `versions.json` mapped to the minimum app version. Tag the GitHub release with the exact version and no leading `v`. Attach `manifest.json`, `main.js`, and `styles.css` separately.
 - Add commands with `this.addCommand`. Do not rename a released command id.
 - Keep `main.ts` to lifecycle only. Put feature logic in the modules above.

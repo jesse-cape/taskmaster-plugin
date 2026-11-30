@@ -9,7 +9,12 @@ import {
 	tryToggleCheckbox,
 	type EditorContext,
 } from '../src/editor/actions';
-import { parseSlashCommand, taskBlockAt } from '../src/editor/task-block';
+import {
+	commandTermAt,
+	DATA_TAG_LABEL,
+	parseSlashCommand,
+	taskBlockAt,
+} from '../src/editor/task-block';
 import {
 	changedLines,
 	cursorOffset,
@@ -199,6 +204,39 @@ test('numbered and starred tasks keep their marker on the next task', () => {
 
 	const starred = run(tryEnter, ['* [x] Done', '\t- /d note'], { line: 1, ch: 4 });
 	assert.equal(starred?.lines[2], '* [ ] ');
+});
+
+test('a data tag replaces the slash command, its colon, and one separator', () => {
+	const lines = [
+		'- [ ] Buy milk',
+		'\t- /desc oat',
+		'\t- /d: whole',
+		'\t- /channel shop',
+		'\t- /C name',
+		'\t- pack a bag',
+	];
+	assert.equal(DATA_TAG_LABEL.description, 'DESC');
+	assert.equal(DATA_TAG_LABEL.channel, 'CHAN');
+
+	const description = commandTermAt(lines, 1, 4);
+	assert.deepEqual(description, { kind: 'description', from: 3, to: 9 });
+	assert.equal(lines[1]?.slice(description?.from, description?.to), '/desc ');
+
+	const short = commandTermAt(lines, 2, 4);
+	assert.deepEqual(short, { kind: 'description', from: 3, to: 7 });
+	assert.equal(lines[2]?.slice(short?.from, short?.to), '/d: ');
+
+	const channel = commandTermAt(lines, 3, 4);
+	assert.deepEqual(channel, { kind: 'channel', from: 3, to: 12 });
+	assert.equal(lines[3]?.slice(channel?.from, channel?.to), '/channel ');
+
+	const shortChannel = commandTermAt(lines, 4, 4);
+	assert.equal(shortChannel?.kind, 'channel');
+	assert.equal(lines[4]?.slice(shortChannel?.from, shortChannel?.to), '/C ');
+
+	assert.equal(commandTermAt(lines, 0, 4), null);
+	assert.equal(commandTermAt(lines, 5, 4), null);
+	assert.equal(commandTermAt(['- /desc oat'], 0, 4), null);
 });
 
 test('slash commands match the short and long names only as whole words', () => {

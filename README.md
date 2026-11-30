@@ -17,6 +17,12 @@ Markdown tasks can hold nested list items. A slash command on one of those items
 
 You can add as many nested bullets as you want. Slash commands are what associate a line with the task. Plain bullets stay notes, and **Enter** still starts the next task after all of them.
 
+## Data tags
+
+A description or channel line shows a data tag in place of the slash command. The tag reads **DESC** or **CHAN**, on a rounded background, and the rest of the line stays as written. Move the cursor onto that line and the slash command comes back so you can edit it.
+
+**DESC** uses a faded grey-blue background and light blue text. **CHAN** uses a faded grey-orange background and light orange text. Change either color under **Settings → Taskmaster**.
+
 **Enter** on the task, or on any line nested under it, inserts the next task at that task's indentation, after the nested lines. Enter in the middle of a task title still splits the title.
 
 **Tab** and **Shift+Tab** move the task and its nested lines together. **Cmd/Ctrl+Enter** on a nested line toggles the task checkbox. The command **Add description** inserts a `/desc` bullet.

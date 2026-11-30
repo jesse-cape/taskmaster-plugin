@@ -1,10 +1,5 @@
 import { shiftIndent, type DocumentState } from './text';
-import {
-	subtreeEnd,
-	taskBlockAt,
-	type CommandKind,
-	type TaskLine,
-} from './task-block';
+import { subtreeEnd, taskBlockAt, type TaskLine } from './task-block';
 
 export interface EditorContext {
 	indentUnit: string;
@@ -114,16 +109,6 @@ export function tryToggleCheckbox(
 	const lines = state.lines.slice();
 	lines[taskIndex] = toggled;
 	return { lines, cursor: state.cursor };
-}
-
-export function commandKindAt(
-	lines: readonly string[],
-	lineNumber: number,
-	tabSize: number,
-): CommandKind | null {
-	const found = taskBlockAt(lines, lineNumber, tabSize);
-	if (found?.nested?.line !== lineNumber) return null;
-	return found.nested.command?.kind ?? null;
 }
 
 function nestedIndent(

@@ -2,7 +2,7 @@
 	"id": "taskmaster-plugin",
 	"name": "Taskmaster",
 	"version": "0.1.0",
-	"minAppVersion": "1.4.0",
-	"description": "Markdown tasks with a description line that stays part of the task.",
+	"minAppVersion": "1.13.0",
+	"description": "Markdown tasks with nested notes, descriptions, and channels.",
 	"isDesktopOnly": false
 }

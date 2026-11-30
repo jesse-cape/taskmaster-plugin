@@ -1,7 +1,7 @@
 {
 	"name": "taskmaster-plugin",
 	"version": "0.1.0",
-	"description": "Markdown tasks with a description line that stays part of the task.",
+	"description": "Markdown tasks with nested notes, descriptions, and channels.",
 	"main": "main.js",
 	"type": "module",
 	"scripts": {
