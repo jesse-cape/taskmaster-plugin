@@ -1,4 +1,8 @@
-/* Description bullets are part of the task above them. */
+/* Slash-command bullets stay part of the task above them. */
 .markdown-source-view.mod-cm6 .cm-line.taskmaster-description {
 	color: var(--text-muted);
+}
+
+.markdown-source-view.mod-cm6 .cm-line.taskmaster-channel {
+	color: var(--text-accent);
 }

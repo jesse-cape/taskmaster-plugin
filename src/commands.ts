@@ -8,10 +8,7 @@ export function registerCommands(plugin: TaskmasterPlugin): void {
 		name: 'Add description',
 		editorCheckCallback: (checking, editor) => {
 			const state = readEditor(editor);
-			const next = tryAddDescription(
-				state,
-				contextForEditor(editor, plugin.settings.descriptionLabel),
-			);
+			const next = tryAddDescription(state, contextForEditor(editor));
 			if (!next) return false;
 			if (!checking) applyToEditor(editor, state.lines, next);
 			return true;

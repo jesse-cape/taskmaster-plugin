@@ -1,25 +1,25 @@
 # Taskmaster
 
-Markdown task lists where a description bullet stays part of the task above it.
+Markdown tasks can hold nested list items. A slash command on one of those items ties it to the task above.
 
 ```markdown
 - [ ] Buy milk
-  - Description: oat and whole
+  - pack a bag
+  - /desc oat and whole
+  - /channel groceries
 - [ ] 
 ```
 
-The description is the next line when it is a bullet, indented under the task, and its text is **Description** or starts with `Description:` / `Description` followed by the details. Change that word in **Settings → Taskmaster**.
+**Shift+Enter** on a task, or on a list item under it, inserts a plain bullet nested under that task. Type a command at the start of the bullet:
 
-While the cursor is on that description, list editing still acts on the task:
+- `/desc` or `/d` sets the description. Text after the command is the detail: `/desc oat and whole`.
+- `/channel` or `/c` sets the channel: `/channel groceries`.
 
-- **Enter** inserts the next task at the same indentation as the task, after the description.
-- **Tab** and **Shift+Tab** indent or outdent the task and its description together.
-- **Backspace** at the description marker joins the line back into the task.
-- **Cmd/Ctrl+Enter** toggles the task checkbox.
+You can add as many nested bullets as you want. Slash commands are what associate a line with the task. Plain bullets stay notes, and **Enter** still starts the next task after all of them.
 
-**Shift+Enter** on a task inserts the description bullet. The command **Add description** does the same thing.
+**Enter** on the task, or on any line nested under it, inserts the next task at that task's indentation, after the nested lines. Enter in the middle of a task title still splits the title.
 
-Enter at the end of a task that already has a description also jumps past that description and starts the next task, so the two lines are not split apart.
+**Tab** and **Shift+Tab** move the task and its nested lines together. **Cmd/Ctrl+Enter** on a nested line toggles the task checkbox. The command **Add description** inserts a `/desc` bullet.
 
 ## Development
 

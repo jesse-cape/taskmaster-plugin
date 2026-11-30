@@ -1,5 +1,7 @@
 import { indentWidth, leadingWhitespace } from './text';
 
+export type CommandKind = 'description' | 'channel';
+
 export interface TaskLine {
 	line: number;
 	indent: string;
@@ -9,131 +11,125 @@ export interface TaskLine {
 	text: string;
 }
 
-export interface DescriptionLine {
+export interface TaskCommand {
+	kind: CommandKind;
+	/** Command word without the leading slash, such as `desc` or `c`. */
+	alias: string;
+	/** Text after the command word. */
+	body: string;
+}
+
+export interface NestedItem {
 	line: number;
 	indent: string;
 	marker: string;
-	/** Full text after the bullet marker. */
 	text: string;
-	/** Text after the description label, without the leading separator. */
-	body: string;
 	/** Column where the bullet text starts. */
 	contentStart: number;
+	command: TaskCommand | null;
 }
 
 export interface TaskBlock {
 	task: TaskLine;
-	description: DescriptionLine | null;
+	items: NestedItem[];
 	/** Inclusive line index of the last line that still belongs to this task. */
 	endLine: number;
 }
 
 export interface LocatedTask {
 	block: TaskBlock;
-	onDescription: boolean;
+	/** True when the cursor is on a line nested under the task. */
+	onNested: boolean;
+	nested: NestedItem | null;
 }
 
 const TASK_PATTERN = /^(\s*)([-*+]|\d+[.)])\s+\[([ xX])\]\s?(.*)$/;
 const BULLET_PATTERN = /^(\s*)([-*+])(\s+)(.*)$/;
 const FENCE_PATTERN = /^[ \t]{0,3}(```+|~~~+)(.*)$/;
 
+/** Longer aliases are listed first so `/desc` does not match `/d`. */
+const COMMANDS: readonly { alias: string; kind: CommandKind }[] = [
+	{ alias: 'channel', kind: 'channel' },
+	{ alias: 'desc', kind: 'description' },
+	{ alias: 'c', kind: 'channel' },
+	{ alias: 'd', kind: 'description' },
+];
+
 export function parseTaskLine(line: string, lineNumber: number): TaskLine | null {
 	const match = TASK_PATTERN.exec(line);
 	if (!match) return null;
-	const indent = match[1] ?? '';
-	const marker = match[2] ?? '';
-	const check = match[3] ?? ' ';
-	const text = match[4] ?? '';
 	return {
 		line: lineNumber,
-		indent,
-		marker,
-		checked: check !== ' ',
-		text,
+		indent: match[1] ?? '',
+		marker: match[2] ?? '',
+		checked: (match[3] ?? ' ') !== ' ',
+		text: match[4] ?? '',
 	};
 }
 
-export function parseDescriptionLine(
-	line: string,
-	lineNumber: number,
-	label: string,
-): DescriptionLine | null {
-	if (label.length === 0) return null;
+export function parseSlashCommand(text: string): TaskCommand | null {
+	if (!text.startsWith('/')) return null;
+	const rest = text.slice(1);
+	for (const command of COMMANDS) {
+		if (rest.length < command.alias.length) continue;
+		if (rest.slice(0, command.alias.length).toLowerCase() !== command.alias) continue;
+		const next = rest.charAt(command.alias.length);
+		if (next !== '' && next !== ':' && next !== ' ' && next !== '\t') continue;
+		return {
+			kind: command.kind,
+			alias: command.alias,
+			body: rest.slice(command.alias.length).replace(/^[: \t]+/, ''),
+		};
+	}
+	return null;
+}
+
+export function parseNestedItem(line: string, lineNumber: number): NestedItem | null {
+	if (parseTaskLine(line, lineNumber)) return null;
 	const match = BULLET_PATTERN.exec(line);
 	if (!match) return null;
 	const indent = match[1] ?? '';
 	const marker = match[2] ?? '';
 	const spacing = match[3] ?? '';
 	const text = match[4] ?? '';
-	const body = bodyAfterLabel(text, label);
-	if (body === null) return null;
 	return {
 		line: lineNumber,
 		indent,
 		marker,
 		text,
-		body,
 		contentStart: indent.length + marker.length + spacing.length,
+		command: parseSlashCommand(text),
 	};
-}
-
-export function isAttachedDescription(
-	taskLine: string,
-	maybeDescription: string,
-	label: string,
-	tabSize: number,
-): boolean {
-	const task = parseTaskLine(taskLine, 0);
-	const description = parseDescriptionLine(maybeDescription, 1, label);
-	if (!task || !description) return false;
-	return indentWidth(description.indent, tabSize) > indentWidth(task.indent, tabSize);
 }
 
 export function taskBlockAt(
 	lines: readonly string[],
 	lineNumber: number,
-	label: string,
 	tabSize: number,
 ): LocatedTask | null {
 	const current = lines[lineNumber];
 	if (current === undefined || isInsideFence(lines, lineNumber)) return null;
 
-	const task = parseTaskLine(current, lineNumber);
-	if (task) {
-		const next = lines[lineNumber + 1];
-		const description =
-			next === undefined ? null : parseDescriptionLine(next, lineNumber + 1, label);
-		const attached =
-			description !== null &&
-			indentWidth(description.indent, tabSize) > indentWidth(task.indent, tabSize);
-		const blockDescription = attached ? description : null;
-		return {
-			block: {
-				task,
-				description: blockDescription,
-				endLine: blockEnd(lines, task, blockDescription, tabSize),
-			},
-			onDescription: false,
-		};
-	}
+	const task = parseTaskLine(current, lineNumber) ?? owningTask(lines, lineNumber, tabSize);
+	if (!task) return null;
+	return locate(lines, task, lineNumber, tabSize);
+}
 
-	if (lineNumber === 0) return null;
-	const description = parseDescriptionLine(current, lineNumber, label);
-	const previous = lines[lineNumber - 1];
-	if (!description || previous === undefined) return null;
-	const parent = parseTaskLine(previous, lineNumber - 1);
-	if (!parent) return null;
-	if (indentWidth(description.indent, tabSize) <= indentWidth(parent.indent, tabSize)) {
-		return null;
+/** Last line of this line's nested subtree, inclusive. */
+export function subtreeEnd(
+	lines: readonly string[],
+	lineNumber: number,
+	tabSize: number,
+): number {
+	const width = indentWidth(leadingWhitespace(lines[lineNumber] ?? ''), tabSize);
+	let end = lineNumber;
+	for (let index = lineNumber + 1; index < lines.length; index++) {
+		const line = lines[index] ?? '';
+		if (line.trim().length === 0) break;
+		if (indentWidth(leadingWhitespace(line), tabSize) <= width) break;
+		end = index;
 	}
-	return {
-		block: {
-			task: parent,
-			description,
-			endLine: blockEnd(lines, parent, description, tabSize),
-		},
-		onDescription: true,
-	};
+	return end;
 }
 
 export function isInsideFence(lines: readonly string[], lineNumber: number): boolean {
@@ -145,8 +141,51 @@ export function isInsideFence(lines: readonly string[], lineNumber: number): boo
 	return open !== null;
 }
 
-export function isFenceDelimiter(line: string): boolean {
-	return FENCE_PATTERN.test(line);
+function locate(
+	lines: readonly string[],
+	task: TaskLine,
+	cursorLine: number,
+	tabSize: number,
+): LocatedTask | null {
+	const block = collectBlock(lines, task, tabSize);
+	if (cursorLine < task.line || cursorLine > block.endLine) return null;
+	return {
+		block,
+		onNested: cursorLine !== task.line,
+		nested: block.items.find((item) => item.line === cursorLine) ?? null,
+	};
+}
+
+function collectBlock(lines: readonly string[], task: TaskLine, tabSize: number): TaskBlock {
+	const taskWidth = indentWidth(task.indent, tabSize);
+	const items: NestedItem[] = [];
+	let endLine = task.line;
+	for (let index = task.line + 1; index < lines.length; index++) {
+		const line = lines[index] ?? '';
+		if (line.trim().length === 0) break;
+		if (indentWidth(leadingWhitespace(line), tabSize) <= taskWidth) break;
+		endLine = index;
+		const nested = parseNestedItem(line, index);
+		if (nested) items.push(nested);
+	}
+	return { task, items, endLine };
+}
+
+function owningTask(
+	lines: readonly string[],
+	lineNumber: number,
+	tabSize: number,
+): TaskLine | null {
+	const currentWidth = indentWidth(leadingWhitespace(lines[lineNumber] ?? ''), tabSize);
+	for (let index = lineNumber - 1; index >= 0; index--) {
+		const line = lines[index] ?? '';
+		if (line.trim().length === 0) return null;
+		const task = parseTaskLine(line, index);
+		if (!task || indentWidth(task.indent, tabSize) >= currentWidth) continue;
+		const block = collectBlock(lines, task, tabSize);
+		return lineNumber <= block.endLine ? task : null;
+	}
+	return null;
 }
 
 function nextFenceState(open: string | null, line: string): string | null {
@@ -158,30 +197,4 @@ function nextFenceState(open: string | null, line: string): string | null {
 	if (open === null) return kind;
 	if (kind === open && info.trim().length === 0) return null;
 	return open;
-}
-
-function bodyAfterLabel(text: string, label: string): string | null {
-	if (text === label) return '';
-	if (!text.startsWith(label)) return null;
-	const next = text.charAt(label.length);
-	if (next !== ':' && next !== ' ' && next !== '\t') return null;
-	return text.slice(label.length).replace(/^[: \t]+/, '');
-}
-
-function blockEnd(
-	lines: readonly string[],
-	task: TaskLine,
-	description: DescriptionLine | null,
-	tabSize: number,
-): number {
-	if (!description) return task.line;
-	let end = description.line;
-	const taskWidth = indentWidth(task.indent, tabSize);
-	for (let index = description.line + 1; index < lines.length; index++) {
-		const line = lines[index] ?? '';
-		if (line.trim().length === 0) break;
-		if (indentWidth(leadingWhitespace(line), tabSize) <= taskWidth) break;
-		end = index;
-	}
-	return end;
 }

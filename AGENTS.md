@@ -1,6 +1,6 @@
 # Taskmaster
 
-Obsidian community plugin. Markdown task lists where the description bullet under a task stays part of that task.
+Obsidian community plugin. Markdown tasks can hold any number of nested list items. A slash command on a nested bullet associates that line with the task above it.
 
 Manifest id is `taskmaster-plugin`. Do not change it. Version is `0.1.0` and has not been published to the community catalog.
 
@@ -8,11 +8,11 @@ User-facing usage is in `README.md`. This file is the behavior contract for code
 
 ## Current requirements
 
-A task item is a markdown task line plus, optionally, the description line directly under it.
-
 ```markdown
 - [ ] Buy milk
-  - Description: oat and whole
+  - pack a bag
+  - /desc oat and whole
+  - /channel groceries
 - [ ] 
 ```
 
@@ -25,68 +25,70 @@ A task line matches:
 - a checkbox `[ ]`, `[x]`, or `[X]`
 - optional title text
 
-### Description line
+### Nested block
 
-The description is part of the task only when all of these are true:
+Every following non-blank line that is indented deeper than the task belongs to that task. Column width matters (`tabSize` expands tabs). A blank line or a line at the same or shallower indent ends the block. A nested checkbox is its own task: keys on that line use the nested task, not the parent.
 
-- It is the immediate next line. A blank line breaks the attachment.
-- It is a bullet (`-`, `*`, or `+`), not another checkbox.
-- Its indent is strictly deeper than the task, compared by column width (`tabSize` expands tabs).
-- Its text is exactly the description label, or the label followed by `:`, a space, or a tab, then optional detail text. `Descriptional` does not match. The default label is `Description`.
+A nested bullet (`-`, `*`, or `+`, and not itself a checkbox) may start with a slash command. The command word is the whole word after `/`. Matching is case-insensitive. Longer names win over shorter ones, so `/desc` is not read as `/d`.
 
-Lines after the description that are non-blank and still indented deeper than the task belong to the same block. Enter and indent operate on that whole block so nested lines are not left behind.
+| Command | Also | Associates the bullet as |
+| --- | --- | --- |
+| `/desc` | `/d` | Description. Text after the command is the detail (`/desc oat`, `/d: oat`). |
+| `/channel` | `/c` | Channel. Text after the command is the channel name. |
+
+`/describe` and `/done` are ordinary notes, not commands. A bullet at the same indent as the task is not nested under it. Several description or channel lines are allowed. The channel is only the markdown line; there is no channel list or picker yet.
+
+Plain nested bullets are notes. They still travel with the task for Enter and indent, because they sit in the block.
 
 Fenced code blocks are not tasks. The editor keymap also skips read-only editors, IME composition, an open autocomplete menu, a non-empty selection, multiple cursors, and syntax nodes for fenced code, indented code, inline code, and frontmatter. When Vim state is exposed and insert mode is off, keys are left to Vim.
 
 ### Editing
 
-Return control to Obsidian (`null` from the pure editors) whenever a case below does not match. Do not replace Obsidian's normal list continuation for a task that has no description.
+Return control to Obsidian (`null` from the pure editors) whenever a case below does not match. Do not replace Obsidian's normal list continuation for a task that has no nested lines.
 
 | Input | When | Result |
 | --- | --- | --- |
-| Enter | On the description line | Insert the next task after the block, at the task indent. Same marker. Checkbox unchecked, with a trailing space. Cursor at the end of the new line. Numbered markers increment by one (`1.` becomes `2.`). Later items are not renumbered. |
-| Enter | At the end of a non-empty task that already has a description | Same as Enter on the description. Do not insert a line between the task and its description. |
-| Enter | Middle of the task title, empty task title, or a task with no description | Leave it to Obsidian. |
-| Shift+Enter | On a task line | Insert `{task indent}{indent unit}- {label}` under the task and place the cursor at the end. If a description already exists, move the cursor to the end of it. |
-| Shift+Enter | On the description line | Leave it to Obsidian. |
-| Tab / Shift+Tab | Cursor on the task line or its description, and a description exists | Indent or outdent the task, the description, and deeper block lines by one editor indent unit. Shift+Tab on a task already at column 0 does nothing and must not outdent the description alone. |
-| Tab / Shift+Tab | Task has no description | Leave it to Obsidian. |
-| Backspace | Cursor is in the description marker (at or before the label) and the block has no deeper lines | Delete the description line. If it has detail text, append that text to the task title. Cursor ends on the task line. |
-| Backspace | Inside the description text, or the block has deeper lines | Leave it to Obsidian. |
-| Mod+Enter | On the description | Toggle the task checkbox between `[ ]` and `[x]`. Cursor stays put. |
+| Shift+Enter | On a task, or on any line in its block | Insert a plain bullet `- ` after the current line's subtree. On the task line, indent it one editor indent level deeper. On a nested bullet, use that bullet's indent. Cursor goes after the marker so the user can type `/desc` or ordinary text. |
+| Enter | On any nested line in the block | Insert the next task after the whole block, at the owning task's indent. Same marker. Checkbox unchecked, with a trailing space. Cursor at the end of the new line. Numbered markers increment by one (`1.` becomes `2.`). Later items are not renumbered. |
+| Enter | At the end of a non-empty task that has nested lines | Same as Enter on a nested line. Do not insert the new task between the title and its notes. |
+| Enter | Middle of the task title, empty task title, or a task with no nested lines | Leave it to Obsidian. |
+| Tab / Shift+Tab | The task has nested lines and the cursor is anywhere in the block | Indent or outdent the task and every nested line by one editor indent unit. Shift+Tab on a task already at column 0 does nothing and must not outdent the nested lines alone. |
+| Tab / Shift+Tab | Task has no nested lines | Leave it to Obsidian. |
+| Backspace | Cursor is in a slash-command marker (at or before the command text) and that line has no deeper children | Delete that line. For a description, append its detail text to the task title. For a channel, do not append the channel name. Cursor ends on the task line. |
+| Backspace | Inside the command text, on a plain note, or the command line has deeper children | Leave it to Obsidian. |
+| Mod+Enter | On any nested line | Toggle the task checkbox between `[ ]` and `[x]`. Cursor stays put. |
 | Mod+Enter | On the task line | Leave it to Obsidian. |
 
-Command id `add-description`, name **Add description**. It inserts a description under the current task, or moves the cursor to the existing one. The id is stable.
+Command id `add-description`, name **Add description**. It inserts `{task indent}{indent unit}- /desc ` after the block, or moves the cursor to the end of the first description line. The id is stable.
 
-Setting `descriptionLabel` (default `Description`) is the label above. Blank or multi-line values fall back to the default at edit time. Settings live in plugin data via `loadData` / `saveData`.
+There is no settings tab. Command words are fixed.
 
-New tasks copy the previous task's indent and marker. They do not copy the description bullet's indent.
+New tasks copy the owning task's indent and marker. They do not copy a nested bullet's indent.
 
 ## Source map
 
 Editor behavior is pure and tested without Obsidian. CodeMirror only reads the view, calls those functions, and applies the result.
 
 ```
-src/main.ts                 lifecycle, settings, keymap, commands
-src/settings.ts             descriptionLabel and the settings tab
+src/main.ts                 lifecycle, keymap, commands
 src/commands.ts             add-description
-src/editor/task-block.ts    parse a task, its description, and the block end
+src/editor/task-block.ts    parse a task, nested lines, and slash commands
 src/editor/actions.ts       Enter, Shift+Enter, Tab, Backspace, toggle
 src/editor/text.ts          indent width and line splices
 src/editor/editing.ts       apply a pure edit to an Obsidian editor or CodeMirror
-src/editor/extension.ts     keymap and description-line decoration
+src/editor/extension.ts     keymap and command-line decoration
 tests/actions.test.ts       behavior contract; run with npm test
 ```
 
-`styles.css` only mutes lines with the class `taskmaster-description`.
+`styles.css` mutes `/desc` lines (`taskmaster-description`) and tints `/channel` lines (`taskmaster-channel`).
 
 When a key is handled, the CodeMirror selection is a position in the document after the change. Keep `changedLines` and the cursor offset in sync; `tests/actions.test.ts` checks that the splice reproduces the new lines.
 
 ## Out of scope until a new requirement says otherwise
 
 - Renaming the following numbered tasks after Enter
-- More than one description line on a task
-- A description bullet at the same indent as the task
+- A channel directory, picker, or validation of channel names
+- Recognizing the old plain-text `Description` label. Only slash commands associate a line.
 - Dates, priorities, filters, or a task query view
 - Network calls, telemetry, or syncing vault text anywhere
 
@@ -108,7 +110,7 @@ This checkout already lives at `<vault>/.obsidian/plugins/taskmaster-plugin`. Re
 ## Manifest, commands, and settings
 
 - `manifest.json` needs `id`, `name`, `version` (`x.y.z`), `minAppVersion`, `description`, and `isDesktopOnly`.
-- Keep `minAppVersion` accurate. The settings search API used in `getSettingDefinitions` is 1.13.0; `display()` remains so older 1.4+ installs still render the tab. `minAppVersion` is `1.4.0`.
+- Keep `minAppVersion` accurate. It is `1.4.0`. There is no settings tab right now.
 - On release, bump `manifest.json` and add the same version to `versions.json` mapped to the minimum app version. Tag the GitHub release with the exact version and no leading `v`. Attach `manifest.json`, `main.js`, and `styles.css` separately.
 - Add commands with `this.addCommand`. Do not rename a released command id.
 - Keep `main.ts` to lifecycle only. Put feature logic in the modules above.

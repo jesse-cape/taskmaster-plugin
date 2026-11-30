@@ -9,9 +9,8 @@ import {
 	ViewPlugin,
 	type ViewUpdate,
 } from '@codemirror/view';
-import type TaskmasterPlugin from '../main';
-import { normalizeLabel } from '../settings';
 import {
+	commandKindAt,
 	tryBackspace,
 	tryEnter,
 	tryIndent,
@@ -20,10 +19,11 @@ import {
 	type EditorContext,
 } from './actions';
 import { applyToView, contextForView, readView } from './editing';
-import { isAttachedDescription, isInsideFence } from './task-block';
+import { isInsideFence } from './task-block';
 import type { DocumentState } from './text';
 
 const descriptionDecoration = Decoration.line({ class: 'taskmaster-description' });
+const channelDecoration = Decoration.line({ class: 'taskmaster-channel' });
 
 const BLOCKED_SYNTAX = new Set([
 	'FencedCode',
@@ -33,38 +33,36 @@ const BLOCKED_SYNTAX = new Set([
 	'CommentBlock',
 ]);
 
-export function taskmasterExtensions(plugin: TaskmasterPlugin): Extension {
-	return [descriptionPlugin(plugin), taskKeymap(plugin)];
+export function taskmasterExtensions(): Extension {
+	return [commandLinePlugin(), taskKeymap()];
 }
 
-function taskKeymap(plugin: TaskmasterPlugin): Extension {
+function taskKeymap(): Extension {
 	return Prec.highest(
 		keymap.of([
-			{ key: 'Enter', run: (view) => runEdit(view, plugin, tryEnter) },
-			{ key: 'Shift-Enter', run: (view) => runEdit(view, plugin, tryShiftEnter) },
+			{ key: 'Enter', run: (view) => runEdit(view, tryEnter) },
+			{ key: 'Shift-Enter', run: (view) => runEdit(view, tryShiftEnter) },
 			{
 				key: 'Tab',
-				run: (view) => runEdit(view, plugin, (state, ctx) => tryIndent(state, ctx, 1)),
+				run: (view) => runEdit(view, (state, ctx) => tryIndent(state, ctx, 1)),
 			},
 			{
 				key: 'Shift-Tab',
-				run: (view) =>
-					runEdit(view, plugin, (state, ctx) => tryIndent(state, ctx, -1)),
+				run: (view) => runEdit(view, (state, ctx) => tryIndent(state, ctx, -1)),
 			},
-			{ key: 'Backspace', run: (view) => runEdit(view, plugin, tryBackspace) },
-			{ key: 'Mod-Enter', run: (view) => runEdit(view, plugin, tryToggleCheckbox) },
+			{ key: 'Backspace', run: (view) => runEdit(view, tryBackspace) },
+			{ key: 'Mod-Enter', run: (view) => runEdit(view, tryToggleCheckbox) },
 		]),
 	);
 }
 
 function runEdit(
 	view: EditorView,
-	plugin: TaskmasterPlugin,
 	edit: (state: DocumentState, ctx: EditorContext) => DocumentState | null,
 ): boolean {
 	if (!canHandleKey(view)) return false;
 	const state = readView(view);
-	const next = edit(state, contextForView(view, plugin.settings.descriptionLabel));
+	const next = edit(state, contextForView(view));
 	if (!next || sameState(state, next)) return next !== null;
 	applyToView(view, state.lines, next);
 	return true;
@@ -131,22 +129,18 @@ interface SyntaxWalk {
 	parent: SyntaxWalk | null;
 }
 
-function descriptionPlugin(plugin: TaskmasterPlugin): Extension {
+function commandLinePlugin(): Extension {
 	return ViewPlugin.fromClass(
 		class {
 			decorations: DecorationSet;
-			label: string;
 
 			constructor(view: EditorView) {
-				this.label = normalizeLabel(plugin.settings.descriptionLabel);
-				this.decorations = buildDescriptionDecorations(view, this.label);
+				this.decorations = buildCommandDecorations(view);
 			}
 
 			update(update: ViewUpdate): void {
-				const label = normalizeLabel(plugin.settings.descriptionLabel);
-				if (update.docChanged || update.viewportChanged || label !== this.label) {
-					this.label = label;
-					this.decorations = buildDescriptionDecorations(update.view, label);
+				if (update.docChanged || update.viewportChanged) {
+					this.decorations = buildCommandDecorations(update.view);
 				}
 			}
 		},
@@ -154,7 +148,7 @@ function descriptionPlugin(plugin: TaskmasterPlugin): Extension {
 	);
 }
 
-function buildDescriptionDecorations(view: EditorView, label: string): DecorationSet {
+function buildCommandDecorations(view: EditorView): DecorationSet {
 	const builder = new RangeSetBuilder<Decoration>();
 	const doc = view.state.doc;
 	const ranges = view.visibleRanges;
@@ -172,14 +166,17 @@ function buildDescriptionDecorations(view: EditorView, label: string): Decoratio
 		while (pos <= range.to && pos <= doc.length) {
 			const line = doc.lineAt(pos);
 			const index = line.number - 1;
-			const previous = lines[index - 1];
-			if (
-				line.from > lastAdded &&
-				previous !== undefined &&
-				!isInsideFence(lines, index) &&
-				isAttachedDescription(previous, line.text, label, tabSize)
-			) {
-				builder.add(line.from, line.from, descriptionDecoration);
+			const kind = isInsideFence(lines, index)
+				? null
+				: commandKindAt(lines, index, tabSize);
+			const decoration =
+				kind === 'description'
+					? descriptionDecoration
+					: kind === 'channel'
+						? channelDecoration
+						: null;
+			if (decoration && line.from > lastAdded) {
+				builder.add(line.from, line.from, decoration);
 				lastAdded = line.from;
 			}
 			if (line.to >= doc.length) break;

@@ -2,7 +2,6 @@ import { Editor } from 'obsidian';
 import { indentUnit } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 import type { EditorContext } from './actions';
-import { normalizeLabel } from '../settings';
 import {
 	changedLines,
 	cursorOffset,
@@ -31,12 +30,12 @@ export function readEditor(editor: Editor): DocumentState {
 	return { lines, cursor: { line: cursor.line, ch: cursor.ch } };
 }
 
-export function contextForView(view: EditorView, label: string): EditorContext {
-	return contextForLabel(label, view);
+export function contextForView(view: EditorView): EditorContext {
+	return contextFromIndent(view);
 }
 
-export function contextForEditor(editor: Editor, label: string): EditorContext {
-	return contextForLabel(label, viewOf(editor));
+export function contextForEditor(editor: Editor): EditorContext {
+	return contextFromIndent(viewOf(editor));
 }
 
 export function applyToView(
@@ -68,10 +67,9 @@ export function applyToEditor(
 	editor.setCursor(next.cursor);
 }
 
-function contextForLabel(label: string, view: EditorView | null): EditorContext {
+function contextFromIndent(view: EditorView | null): EditorContext {
 	const unit = view?.state.facet(indentUnit) ?? '\t';
 	return {
-		label: normalizeLabel(label),
 		indentUnit: unit.length > 0 ? unit : '\t',
 		tabSize: view?.state.tabSize || 4,
 	};

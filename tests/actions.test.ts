@@ -9,7 +9,7 @@ import {
 	tryToggleCheckbox,
 	type EditorContext,
 } from '../src/editor/actions';
-import { isAttachedDescription, taskBlockAt } from '../src/editor/task-block';
+import { parseSlashCommand, taskBlockAt } from '../src/editor/task-block';
 import {
 	changedLines,
 	cursorOffset,
@@ -18,17 +18,8 @@ import {
 	type DocumentState,
 } from '../src/editor/text';
 
-const TAB: EditorContext = {
-	label: 'Description',
-	indentUnit: '\t',
-	tabSize: 4,
-};
-
-const SPACES: EditorContext = {
-	label: 'Description',
-	indentUnit: '  ',
-	tabSize: 2,
-};
+const TAB: EditorContext = { indentUnit: '\t', tabSize: 4 };
+const SPACES: EditorContext = { indentUnit: '  ', tabSize: 2 };
 
 function run(
 	edit: (state: DocumentState, ctx: EditorContext) => DocumentState | null,
@@ -55,122 +46,102 @@ function run(
 	return result;
 }
 
-test('enter on a description starts a task at the parent indentation', () => {
-	const lines = ['- [ ] Buy milk', '\t- Description: oat and whole'];
-	const result = run(tryEnter, lines, { line: 1, ch: lines[1]?.length ?? 0 });
-	assert.deepEqual(result?.lines, [
-		'- [ ] Buy milk',
-		'\t- Description: oat and whole',
-		'- [ ] ',
-	]);
-	assert.deepEqual(result?.cursor, { line: 2, ch: '- [ ] '.length });
+test('shift-enter inserts a generic nested bullet', () => {
+	const inserted = run(tryShiftEnter, ['- [ ] Buy milk'], { line: 0, ch: 14 }, SPACES);
+	assert.deepEqual(inserted?.lines, ['- [ ] Buy milk', '  - ']);
+	assert.deepEqual(inserted?.cursor, { line: 1, ch: '  - '.length });
 });
 
-test('enter keeps a nested task at that task indentation', () => {
-	const lines = ['- [ ] Parent', '\t- [ ] Child', '\t\t- Description'];
-	const result = run(tryEnter, lines, { line: 2, ch: lines[2]?.length ?? 0 });
+test('shift-enter on a nested bullet adds another sibling bullet', () => {
+	const lines = ['- [ ] Buy milk', '\t- pack a bag'];
+	const result = run(tryShiftEnter, lines, { line: 1, ch: lines[1]?.length ?? 0 });
+	assert.deepEqual(result?.lines, ['- [ ] Buy milk', '\t- pack a bag', '\t- ']);
+	assert.equal(result?.cursor.line, 2);
+});
+
+test('enter on a nested bullet starts the next task after the whole block', () => {
+	const lines = ['- [ ] Buy milk', '\t- pack a bag', '\t- /desc oat and whole'];
+	const result = run(tryEnter, lines, { line: 1, ch: 4 });
 	assert.deepEqual(result?.lines, [
-		'- [ ] Parent',
-		'\t- [ ] Child',
-		'\t\t- Description',
-		'\t- [ ] ',
+		'- [ ] Buy milk',
+		'\t- pack a bag',
+		'\t- /desc oat and whole',
+		'- [ ] ',
+	]);
+	assert.deepEqual(result?.cursor, { line: 3, ch: '- [ ] '.length });
+});
+
+test('enter on a description command keeps its text and starts the next task', () => {
+	const lines = ['- [ ] Buy milk', '\t- /d oat and whole'];
+	const result = run(tryEnter, lines, { line: 1, ch: 6 });
+	assert.equal(result?.lines[1], '\t- /d oat and whole');
+	assert.equal(result?.lines[2], '- [ ] ');
+});
+
+test('enter at the end of a task skips every nested line', () => {
+	const lines = ['- [ ] Buy milk', '\t- /desc oat', '\t- /channel shop', '- [ ] Eggs'];
+	const result = run(tryEnter, lines, { line: 0, ch: lines[0]?.length ?? 0 });
+	assert.deepEqual(result?.lines, [
+		'- [ ] Buy milk',
+		'\t- /desc oat',
+		'\t- /channel shop',
+		'- [ ] ',
+		'- [ ] Eggs',
 	]);
 	assert.equal(result?.cursor.line, 3);
 });
 
-test('enter in the middle of a description still starts the next task', () => {
-	const lines = ['- [ ] Buy milk', '\t- Description: oat and whole'];
-	const result = run(tryEnter, lines, { line: 1, ch: 8 });
-	assert.equal(result?.lines[1], '\t- Description: oat and whole');
-	assert.equal(result?.lines[2], '- [ ] ');
-});
-
-test('enter at the end of a task skips its description', () => {
-	const lines = ['- [ ] Buy milk', '\t- Description', '- [ ] Eggs'];
-	const result = run(tryEnter, lines, { line: 0, ch: lines[0]?.length ?? 0 });
-	assert.deepEqual(result?.lines, [
-		'- [ ] Buy milk',
-		'\t- Description',
-		'- [ ] ',
-		'- [ ] Eggs',
-	]);
-	assert.equal(result?.cursor.line, 2);
-});
-
-test('enter at the end of a task skips description children', () => {
-	const lines = ['- [ ] Parent', '\t- Description', '\t\t- detail', '- [ ] Next'];
-	const result = run(tryEnter, lines, { line: 1, ch: lines[1]?.length ?? 0 });
+test('enter on a nested task uses that task indentation', () => {
+	const lines = ['- [ ] Parent', '\t- [ ] Child', '\t\t- /c kids'];
+	const result = run(tryEnter, lines, { line: 2, ch: lines[2]?.length ?? 0 });
 	assert.deepEqual(result?.lines, [
 		'- [ ] Parent',
-		'\t- Description',
-		'\t\t- detail',
-		'- [ ] ',
-		'- [ ] Next',
+		'\t- [ ] Child',
+		'\t\t- /c kids',
+		'\t- [ ] ',
 	]);
 });
 
 test('enter in the middle of a task title is left to the editor', () => {
-	const lines = ['- [ ] Buy milk', '\t- Description'];
+	const lines = ['- [ ] Buy milk', '\t- /desc oat'];
 	assert.equal(run(tryEnter, lines, { line: 0, ch: 6 }), null);
 });
 
-test('enter on a task without a description is left to the editor', () => {
+test('enter on a task with no nested lines is left to the editor', () => {
 	assert.equal(run(tryEnter, ['- [ ] Buy milk'], { line: 0, ch: 14 }), null);
 });
 
-test('a same-indent Description bullet is not part of the task', () => {
-	const lines = ['- [ ] Buy milk', '- Description'];
-	assert.equal(isAttachedDescription(lines[0] ?? '', lines[1] ?? '', 'Description', 4), false);
-	assert.equal(run(tryEnter, lines, { line: 1, ch: 13 }), null);
+test('a same-indent bullet is not part of the task', () => {
+	const lines = ['- [ ] Buy milk', '- /desc oat'];
+	assert.equal(taskBlockAt(lines, 1, 4), null);
+	assert.equal(run(tryEnter, lines, { line: 1, ch: 4 }), null);
 });
 
 test('enter inside a fenced code block is left to the editor', () => {
-	const lines = ['```', '- [ ] Buy milk', '\t- Description', '```'];
-	assert.equal(run(tryEnter, lines, { line: 2, ch: lines[2]?.length ?? 0 }), null);
-	assert.equal(taskBlockAt(lines, 2, 'Description', 4), null);
+	const lines = ['```', '- [ ] Buy milk', '\t- /desc oat', '```'];
+	assert.equal(run(tryEnter, lines, { line: 2, ch: 4 }), null);
+	assert.equal(taskBlockAt(lines, 2, 4), null);
 });
 
-test('shift-enter inserts a description and the next enter starts a task', () => {
-	const inserted = run(tryShiftEnter, ['- [ ] Buy milk'], { line: 0, ch: 14 }, SPACES);
-	assert.deepEqual(inserted?.lines, ['- [ ] Buy milk', '  - Description']);
-	assert.deepEqual(inserted?.cursor, { line: 1, ch: '  - Description'.length });
-
-	const next = run(
-		tryEnter,
-		inserted?.lines ?? [],
-		inserted?.cursor ?? { line: 0, ch: 0 },
-		SPACES,
-	);
-	assert.deepEqual(next?.lines, ['- [ ] Buy milk', '  - Description', '- [ ] ']);
-});
-
-test('shift-enter on a task that already has a description moves into it', () => {
-	const lines = ['- [ ] Buy milk', '\t- Description: oat'];
-	const result = run(tryShiftEnter, lines, { line: 0, ch: 4 });
-	assert.deepEqual(result?.lines, lines);
-	assert.deepEqual(result?.cursor, { line: 1, ch: lines[1]?.length });
-});
-
-test('tab and shift-tab move the task and description together', () => {
-	const lines = ['- [ ] Buy milk', '\t- Description: oat'];
-	const indented = run(
-		(state, ctx) => tryIndent(state, ctx, 1),
-		lines,
-		{ line: 1, ch: 4 },
-		{ ...TAB, indentUnit: '\t' },
-	);
-	assert.deepEqual(indented?.lines, ['\t- [ ] Buy milk', '\t\t- Description: oat']);
+test('tab and shift-tab move the task and its nested lines together', () => {
+	const lines = ['- [ ] Buy milk', '\t- pack a bag', '\t- /desc oat'];
+	const indented = run((state, ctx) => tryIndent(state, ctx, 1), lines, { line: 2, ch: 4 });
+	assert.deepEqual(indented?.lines, [
+		'\t- [ ] Buy milk',
+		'\t\t- pack a bag',
+		'\t\t- /desc oat',
+	]);
 
 	const outdented = run(
 		(state, ctx) => tryIndent(state, ctx, -1),
 		indented?.lines ?? [],
-		{ line: 1, ch: 5 },
+		{ line: 2, ch: 5 },
 	);
 	assert.deepEqual(outdented?.lines, lines);
 });
 
-test('shift-tab at the root does not detach the description', () => {
-	const lines = ['- [ ] Buy milk', '\t- Description'];
+test('shift-tab at the root does not detach nested lines', () => {
+	const lines = ['- [ ] Buy milk', '\t- /desc oat'];
 	const result = run((state, ctx) => tryIndent(state, ctx, -1), lines, { line: 1, ch: 3 });
 	assert.deepEqual(result?.lines, lines);
 	assert.deepEqual(result?.cursor, { line: 1, ch: 3 });
@@ -183,28 +154,27 @@ test('tab on a plain task is left to the editor', () => {
 	);
 });
 
-test('backspace in an empty description marker returns to the task', () => {
-	const lines = ['- [ ] Buy milk', '\t- Description'];
-	const contentStart = '\t- '.length;
-	const result = run(tryBackspace, lines, { line: 1, ch: contentStart });
-	assert.deepEqual(result?.lines, ['- [ ] Buy milk']);
-	assert.deepEqual(result?.cursor, { line: 0, ch: '- [ ] Buy milk'.length });
-});
-
-test('backspace in the description marker joins its text onto the task', () => {
-	const lines = ['- [ ] Buy milk', '\t- Description: oat milk'];
-	const result = run(tryBackspace, lines, { line: 1, ch: 3 });
+test('backspace in a description marker joins its detail onto the task', () => {
+	const lines = ['- [ ] Buy milk', '\t- /desc oat milk'];
+	const result = run(tryBackspace, lines, { line: 1, ch: '\t- '.length });
 	assert.deepEqual(result?.lines, ['- [ ] Buy milk oat milk']);
 	assert.equal(result?.cursor.ch, '- [ ] Buy milk oat milk'.length);
 });
 
-test('backspace inside the description text is left to the editor', () => {
-	const lines = ['- [ ] Buy milk', '\t- Description: oat'];
+test('backspace in a channel marker removes the line', () => {
+	const lines = ['- [ ] Buy milk', '\t- /c groceries'];
+	const result = run(tryBackspace, lines, { line: 1, ch: '\t- '.length });
+	assert.deepEqual(result?.lines, ['- [ ] Buy milk']);
+	assert.equal(result?.cursor.line, 0);
+});
+
+test('backspace inside a command is left to the editor', () => {
+	const lines = ['- [ ] Buy milk', '\t- /desc oat'];
 	assert.equal(run(tryBackspace, lines, { line: 1, ch: 10 }), null);
 });
 
-test('mod-enter on the description toggles the task', () => {
-	const lines = ['- [x] Buy milk', '\t- Description'];
+test('mod-enter on a nested line toggles the task', () => {
+	const lines = ['- [x] Buy milk', '\t- /channel shop'];
 	const result = run(tryToggleCheckbox, lines, { line: 1, ch: 4 });
 	assert.equal(result?.lines[0], '- [ ] Buy milk');
 	assert.equal(result?.cursor.line, 1);
@@ -215,45 +185,41 @@ test('mod-enter on the description toggles the task', () => {
 
 test('mod-enter on the task line is left to the editor', () => {
 	assert.equal(
-		run(tryToggleCheckbox, ['- [ ] Buy milk', '\t- Description'], { line: 0, ch: 4 }),
+		run(tryToggleCheckbox, ['- [ ] Buy milk', '\t- /desc oat'], { line: 0, ch: 4 }),
 		null,
 	);
 });
 
 test('numbered and starred tasks keep their marker on the next task', () => {
-	const numbered = run(tryEnter, ['1. [ ] First', '   - Description'], {
+	const numbered = run(tryEnter, ['1. [ ] First', '   - /desc note'], {
 		line: 1,
-		ch: '   - Description'.length,
+		ch: '   - /desc note'.length,
 	});
 	assert.equal(numbered?.lines[2], '2. [ ] ');
 
-	const starred = run(tryEnter, ['* [x] Done', '\t- Description: note'], {
-		line: 1,
-		ch: 4,
-	});
+	const starred = run(tryEnter, ['* [x] Done', '\t- /d note'], { line: 1, ch: 4 });
 	assert.equal(starred?.lines[2], '* [ ] ');
 });
 
-test('the label must be a whole word and can carry text after it', () => {
-	assert.equal(
-		isAttachedDescription('- [ ] Task', '\t- Descriptional', 'Description', 4),
-		false,
-	);
-	assert.equal(
-		isAttachedDescription('- [ ] Task', '\t- Description extra', 'Description', 4),
-		true,
-	);
-	assert.equal(
-		isAttachedDescription('- [ ] Task', '\t- Notes: later', 'Notes', 4),
-		true,
-	);
+test('slash commands match the short and long names only as whole words', () => {
+	assert.equal(parseSlashCommand('/desc oat')?.kind, 'description');
+	assert.equal(parseSlashCommand('/d')?.kind, 'description');
+	assert.equal(parseSlashCommand('/desc oat')?.body, 'oat');
+	assert.equal(parseSlashCommand('/channel groceries')?.kind, 'channel');
+	assert.equal(parseSlashCommand('/c groceries')?.body, 'groceries');
+	assert.equal(parseSlashCommand('/describe'), null);
+	assert.equal(parseSlashCommand('/done'), null);
+	assert.equal(parseSlashCommand('pack a bag'), null);
 });
 
-test('add description focuses an existing description line', () => {
-	const lines = ['- [ ] Buy milk', '\t- Notes'];
-	const result = run(tryAddDescription, lines, { line: 0, ch: 2 }, { ...TAB, label: 'Notes' });
-	assert.deepEqual(result?.lines, lines);
-	assert.deepEqual(result?.cursor, { line: 1, ch: lines[1]?.length });
+test('add description inserts a /desc bullet, or focuses an existing one', () => {
+	const created = run(tryAddDescription, ['- [ ] Buy milk', '\t- pack a bag'], { line: 0, ch: 4 });
+	assert.deepEqual(created?.lines, ['- [ ] Buy milk', '\t- pack a bag', '\t- /desc ']);
+	assert.equal(created?.cursor.line, 2);
+
+	const focused = run(tryAddDescription, created?.lines ?? [], { line: 0, ch: 2 });
+	assert.deepEqual(focused?.lines, created?.lines);
+	assert.equal(focused?.cursor.line, 2);
 });
 
 test('line splices cover insert, append, and delete', () => {
