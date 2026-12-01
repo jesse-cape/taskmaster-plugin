@@ -1,27 +1,31 @@
 import { RangeSetBuilder } from '@codemirror/state';
+import { Decoration, type DecorationSet, type EditorView, WidgetType } from '@codemirror/view';
 import {
-	Decoration,
-	type DecorationSet,
-	EditorView,
-	WidgetType,
-} from '@codemirror/view';
-import { commandTermAt, DATA_TAG_LABEL, type CommandKind } from './task-block';
+	commandTermAt,
+	DATA_TAG_LABEL,
+	TODO_TAG_LABEL,
+	todoCommandTerm,
+	type CommandKind,
+} from './task-block';
 import { todoListAt } from './todo-list';
-import { eachVisibleLine, linesThroughViewport } from './visible-lines';
+import { eachVisibleLine, linesThroughViewport, selectedLineIndexes } from './visible-lines';
 
 class DataTagWidget extends WidgetType {
-	constructor(private readonly kind: CommandKind) {
+	constructor(
+		private readonly label: string,
+		private readonly kind: string,
+	) {
 		super();
 	}
 
 	eq(other: WidgetType): boolean {
-		return other instanceof DataTagWidget && other.kind === this.kind;
+		return other instanceof DataTagWidget && other.label === this.label && other.kind === this.kind;
 	}
 
 	toDOM(): HTMLElement {
 		return createSpan({
 			cls: `taskmaster-data-tag taskmaster-data-tag-${this.kind}`,
-			text: DATA_TAG_LABEL[this.kind],
+			text: this.label,
 		});
 	}
 
@@ -30,39 +34,62 @@ class DataTagWidget extends WidgetType {
 	}
 }
 
-/** Lines touched by the selection show the slash command instead of a data tag. */
-export function editingLinesKey(view: EditorView): string {
-	return selectedLineNumbers(view).join(',');
-}
-
 export function buildDataTagDecorations(view: EditorView): DecorationSet {
 	const builder = new RangeSetBuilder<Decoration>();
 	const { lines, tabSize } = linesThroughViewport(view);
 	if (lines.length === 0) return builder.finish();
 
-	const editing = new Set(selectedLineNumbers(view));
+	const editing = new Set(selectedLineIndexes(view));
 	let lastAdded = -1;
 	eachVisibleLine(view, (line) => {
+		if (editing.has(line.index)) return;
 		const list = todoListAt(lines, line.index, tabSize);
-		if (editing.has(line.index) || !list || line.index === list.headerLine) return;
+		if (!list) return;
+		if (line.index === list.headerLine) {
+			const term = todoCommandTerm(lines[line.index] ?? '');
+			if (!term) return;
+			lastAdded = addTag(
+				builder,
+				lastAdded,
+				line.from,
+				line.to,
+				term.from,
+				term.to,
+				TODO_TAG_LABEL,
+				'todo',
+			);
+			return;
+		}
 		const term = commandTermAt(lines, line.index, tabSize);
-		if (!term) return;
-		const from = line.from + term.from;
-		const to = line.from + term.to;
-		if (from < lastAdded || from >= to || to > line.to) return;
-		builder.add(from, to, Decoration.replace({ widget: new DataTagWidget(term.kind) }));
-		lastAdded = to;
+		if (!term || term.kind === 'due' || term.kind === 'created' || term.kind === 'collapsed') return;
+		lastAdded = addTag(
+			builder,
+			lastAdded,
+			line.from,
+			line.to,
+			term.from,
+			term.to,
+			DATA_TAG_LABEL[term.kind],
+			term.kind,
+		);
 	});
 
 	return builder.finish();
 }
 
-function selectedLineNumbers(view: EditorView): number[] {
-	const lines = new Set<number>();
-	for (const range of view.state.selection.ranges) {
-		const from = view.state.doc.lineAt(range.from).number - 1;
-		const to = view.state.doc.lineAt(Math.min(range.to, view.state.doc.length)).number - 1;
-		for (let line = from; line <= to; line++) lines.add(line);
-	}
-	return [...lines].sort((a, b) => a - b);
+function addTag(
+	builder: RangeSetBuilder<Decoration>,
+	lastAdded: number,
+	lineFrom: number,
+	lineTo: number,
+	termFrom: number,
+	termTo: number,
+	label: string,
+	kind: Exclude<CommandKind, 'due' | 'created' | 'collapsed'> | 'todo',
+): number {
+	const from = lineFrom + termFrom;
+	const to = lineFrom + termTo;
+	if (from < lastAdded || from >= to || to > lineTo) return lastAdded;
+	builder.add(from, to, Decoration.replace({ widget: new DataTagWidget(label, kind) }));
+	return to;
 }

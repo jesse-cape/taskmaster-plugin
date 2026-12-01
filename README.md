@@ -8,21 +8,35 @@ Tasks for this plugin live in a todo list. Type `/todo` on its own line and pres
   - pack a bag
   - /desc oat and whole
   - /channel groceries
+  - /due tomorrow
 - [ ] 
 ```
+
+The top of the list has a commands bar. **SORT BY** is a dropdown. **NONE** orders tasks by when they were created, oldest first. **DUE** orders them by due date, oldest first, and tasks without a due date follow. The list keeps its written order until you pick one. A task remembers when it was created; that line stays hidden until you put the cursor on it.
+
+**FOLD** is the other dropdown. **NONE** is the default: each task stays as you left it. **EXPAND** opens every task in the list. **COLLAPSE** closes every task that has nested lines. A triangle on a task, or the fold arrow beside it, opens or closes that task alone, and **FOLD** returns to **NONE**.
 
 **Shift+Enter** on a task, or on a list item under it, inserts a plain bullet nested under that task. Type a command at the start of the bullet:
 
 - `/desc` or `/d` sets the description. Text after the command is the detail: `/desc oat and whole`.
 - `/channel` or `/c` sets the channel: `/channel groceries`.
+- `/due` or `/date` sets the due date: `/due tomorrow`, `/date 1/6/26`, `/due April 2026`.
 
 You can add as many nested bullets as you want. Slash commands are what associate a line with the task. Plain bullets stay notes, and **Enter** still starts the next task after all of them.
 
+## Due date
+
+The due date is drawn on the right of the task line. The `/due` or `/date` line stays in the note, and it is hidden until you move the cursor onto it or click the date. The first date under the task is the one that is shown. Text that is not a date stays visible.
+
+**Settings → Taskmaster → Date format** switches numeric dates and the rendered date between **MM/DD/YYYY** and **DD/MM/YYYY**. A month and year with no day, such as `April 2026`, is the 1st. `this Friday` is the Friday of this week. `next Monday` is the coming Monday, or a week later when today is already Monday.
+
+The date background is muted light green when the date is in the future, muted light yellow when it is today, and muted light red when it is in the past.
+
 ## Data tags
 
-A description or channel line shows a data tag in place of the slash command. The tag reads **DESC** or **CHAN**, on a rounded background, and the rest of the line stays as written. Move the cursor onto that line and the slash command comes back so you can edit it.
+A `/todo`, description, or channel line shows a data tag in place of the slash command. The tag reads **TODO**, **DESC**, or **CHAN**, on a rounded background. Move the cursor onto that line and the slash command comes back so you can edit it.
 
-**DESC** uses a faded grey-blue background and light blue text. **CHAN** uses a faded grey-orange background and light orange text. Change either color under **Settings → Taskmaster**.
+**TODO** uses a light grey background and dark grey text. **DESC** uses a faded grey-blue background and light blue text. **CHAN** uses a faded grey-orange background and light orange text. Change the DESC and CHAN colors under **Settings → Taskmaster**.
 
 **Enter** on the task, or on any line nested under it, inserts the next task at that task's indentation, after the nested lines. Enter in the middle of a task title still splits the title. A task outside a `/todo` list is left to Obsidian.
 

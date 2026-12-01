@@ -1,10 +1,23 @@
-import { subtreeEnd, taskBlockAt, type LocatedTask, type TaskLine } from './task-block';
+import { createdStampLine } from './created';
+import { clearBulkFold } from './fold';
+import type { DateOrder } from './date-order';
+import { reorderTodoList, sortModeFromLine } from './sort-list';
+import {
+	parseTodoHeader,
+	subtreeEnd,
+	taskBlockAt,
+	type LocatedTask,
+	type TaskBlock,
+	type TaskLine,
+} from './task-block';
 import { leadingWhitespace, shiftIndent, type DocumentState } from './text';
 import { todoListAt, type TodoList } from './todo-list';
 
 export interface EditorContext {
 	indentUnit: string;
 	tabSize: number;
+	now: Date;
+	dateOrder: DateOrder;
 }
 
 /**
@@ -15,10 +28,10 @@ export interface EditorContext {
 export function tryEnter(state: DocumentState, ctx: EditorContext): DocumentState | null {
 	const list = todoListAt(state.lines, state.cursor.line, ctx.tabSize);
 	if (!list) return null;
-	if (state.cursor.line === list.headerLine) return enterOnTodoHeader(state, list);
+	if (state.cursor.line === list.headerLine) return enterOnTodoHeader(state, list, ctx);
 
 	const found = taskInList(state, ctx, list);
-	if (!found || found.block.endLine === found.block.task.line) return null;
+	if (!found || !hasUserNested(found.block)) return null;
 
 	if (!found.onNested) {
 		const taskText = state.lines[found.block.task.line] ?? '';
@@ -26,7 +39,7 @@ export function tryEnter(state: DocumentState, ctx: EditorContext): DocumentStat
 		if (found.block.task.text.trim().length === 0) return null;
 	}
 
-	return insertLine(state, found.block.endLine + 1, formatNewTask(found.block.task));
+	return finishNewTask(state, list.headerLine, found.block.endLine + 1, formatNewTask(found.block.task), found.block.task.indent, ctx);
 }
 
 /** Shift-Enter inserts a plain nested bullet. Slash commands are typed into that bullet. */
@@ -71,6 +84,8 @@ export function tryIndent(
 /**
  * Backspace in a slash-command marker removes that line.
  * A description's detail text is joined onto the task title.
+ * A channel name, due date, created time, or collapse marker is not.
+ * Deleting a collapse marker also clears a bulk FOLD choice.
  */
 export function tryBackspace(state: DocumentState, ctx: EditorContext): DocumentState | null {
 	const found = taskAtCursor(state, ctx);
@@ -87,7 +102,14 @@ export function tryBackspace(state: DocumentState, ctx: EditorContext): Document
 		taskLine = `${taskLine.replace(/\s*$/, '')} ${nested.command.body.trim()}`;
 	}
 	lines[taskIndex] = taskLine;
-	return { lines, cursor: { line: taskIndex, ch: taskLine.length } };
+	const cursor = { line: taskIndex, ch: taskLine.length };
+	if (nested.command.kind === 'collapsed') {
+		const list = todoListAt(lines, taskIndex, ctx.tabSize);
+		if (list && parseTodoHeader(lines[list.headerLine] ?? '')?.commands.fold) {
+			return { lines, cursor: clearBulkFold(lines, list.headerLine, cursor) };
+		}
+	}
+	return { lines, cursor };
 }
 
 /** Mod-Enter on a nested line toggles the task checkbox. */
@@ -108,15 +130,53 @@ export function tryToggleCheckbox(
 	return { lines, cursor: state.cursor };
 }
 
-function enterOnTodoHeader(state: DocumentState, list: TodoList): DocumentState | null {
+function enterOnTodoHeader(
+	state: DocumentState,
+	list: TodoList,
+	ctx: EditorContext,
+): DocumentState | null {
 	const header = state.lines[list.headerLine] ?? '';
-	if (state.cursor.ch < header.length || list.tasks.length > 0) return null;
-	return insertLine(state, list.headerLine + 1, `${list.indent}- [ ] `);
+	const wordEnd = list.indent.length + '/todo'.length;
+	if (state.cursor.ch < wordEnd || state.cursor.ch > header.length || list.tasks.length > 0) {
+		return null;
+	}
+	return finishNewTask(state, list.headerLine, list.headerLine + 1, `${list.indent}- [ ] `, list.indent, ctx);
+}
+
+function finishNewTask(
+	state: DocumentState,
+	headerLine: number,
+	index: number,
+	taskLine: string,
+	taskIndent: string,
+	ctx: EditorContext,
+): DocumentState {
+	const inserted = insertLines(state, index, [
+		taskLine,
+		createdStampLine(taskIndent, ctx.indentUnit, ctx.now),
+	]);
+	const mode = sortModeFromLine(inserted.lines[headerLine] ?? '');
+	if (!mode) return inserted;
+	return reorderTodoList(inserted, headerLine, mode, ctx) ?? inserted;
+}
+
+function hasUserNested(block: TaskBlock): boolean {
+	for (let index = block.task.line + 1; index <= block.endLine; index++) {
+		const item = block.items.find((entry) => entry.line === index);
+		if (item?.command?.kind === 'created' || item?.command?.kind === 'collapsed') continue;
+		return true;
+	}
+	return false;
 }
 
 function insertLine(state: DocumentState, index: number, text: string): DocumentState {
+	return insertLines(state, index, [text]);
+}
+
+function insertLines(state: DocumentState, index: number, added: readonly string[]): DocumentState {
 	const lines = state.lines.slice();
-	lines.splice(index, 0, text);
+	lines.splice(index, 0, ...added);
+	const text = added[0] ?? '';
 	return { lines, cursor: { line: index, ch: text.length } };
 }
 

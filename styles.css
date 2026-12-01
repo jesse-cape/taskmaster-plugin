@@ -22,6 +22,148 @@
 	color: var(--taskmaster-chan-text, #ffd2ae);
 }
 
+.markdown-source-view.mod-cm6 .taskmaster-data-tag-todo {
+	background-color: #e4e7ed;
+	color: #3e4654;
+}
+
+/* The due date sits on the right of the task line. The source line collapses. */
+.markdown-source-view.mod-cm6 .cm-line.taskmaster-has-due {
+	position: relative;
+	padding-right: 7em;
+}
+
+.markdown-source-view.mod-cm6 .taskmaster-due-date {
+	position: absolute;
+	right: 0.6em;
+	top: 0;
+	display: inline-block;
+	border-radius: 0.35em;
+	padding: 0 0.45em;
+	font-size: 0.75em;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	line-height: 1.6;
+	white-space: nowrap;
+}
+
+.markdown-source-view.mod-cm6 .taskmaster-due-date-future {
+	background-color: #d5e8d4;
+	color: #2f4f38;
+}
+
+.markdown-source-view.mod-cm6 .taskmaster-due-date-today {
+	background-color: #f6e7b4;
+	color: #5c4a1f;
+}
+
+.markdown-source-view.mod-cm6 .taskmaster-due-date-past {
+	background-color: #f3d0ce;
+	color: #6b3330;
+}
+
+/* Commands sit on the /todo header. The menu opens over the list. */
+.markdown-source-view.mod-cm6 .cm-line:has(.taskmaster-commands) {
+	overflow: visible;
+	position: relative;
+	z-index: 5;
+}
+
+.markdown-source-view.mod-cm6 .taskmaster-commands {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.75em;
+	margin-left: 0.75em;
+	vertical-align: middle;
+}
+
+.markdown-source-view.mod-cm6 .taskmaster-command {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35em;
+}
+
+.markdown-source-view.mod-cm6 .taskmaster-command-label,
+.markdown-source-view.mod-cm6 .taskmaster-command-value,
+.markdown-source-view.mod-cm6 .taskmaster-command-option,
+.markdown-source-view.mod-cm6 .taskmaster-command-toggle {
+	font-size: 0.7em;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	line-height: 1.6;
+}
+
+.markdown-source-view.mod-cm6 .taskmaster-command-label {
+	color: var(--text-muted);
+}
+
+.markdown-source-view.mod-cm6 .taskmaster-command-value,
+.markdown-source-view.mod-cm6 .taskmaster-command-option,
+.markdown-source-view.mod-cm6 .taskmaster-command-toggle {
+	font-family: inherit;
+	color: var(--text-normal);
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 0.35em;
+	padding: 0 0.45em;
+}
+
+.markdown-source-view.mod-cm6 .taskmaster-command-menu {
+	display: none;
+	position: absolute;
+	top: 100%;
+	left: 0;
+	z-index: 30;
+	min-width: 100%;
+	margin-top: 0.15em;
+	padding: 0.15em;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 0.35em;
+}
+
+.markdown-source-view.mod-cm6 .taskmaster-command-menu.is-open {
+	display: flex;
+	flex-direction: column;
+	gap: 0.1em;
+}
+
+.markdown-source-view.mod-cm6 .taskmaster-command-option.is-selected,
+.markdown-source-view.mod-cm6 .taskmaster-command-toggle.is-on {
+	background: var(--background-modifier-hover);
+}
+
+.markdown-source-view.mod-cm6 .taskmaster-fold {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.1em;
+	height: 1.1em;
+	margin-right: 0.2em;
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--text-muted);
+	font-family: inherit;
+	font-size: 0.85em;
+	line-height: 1;
+	cursor: pointer;
+	vertical-align: baseline;
+}
+
+.markdown-source-view.mod-cm6 .cm-line.taskmaster-due-collapsed {
+	height: 0;
+	min-height: 0;
+	overflow: hidden;
+	padding-top: 0;
+	padding-bottom: 0;
+	line-height: 0;
+	border: none;
+	background: transparent;
+	pointer-events: none;
+}
+
 /* One rounded rectangle around a /todo container. */
 .markdown-source-view.mod-cm6 .cm-line.taskmaster-todo-list {
 	border-left: 1px solid color-mix(in srgb, var(--text-muted) 55%, var(--background-modifier-border));

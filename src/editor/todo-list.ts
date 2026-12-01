@@ -10,8 +10,7 @@ import {
 
 /**
  * A `/todo` container. `tasks` is the document order of the top-level task
- * blocks. Sorting will reorder these blocks later; the header line is where
- * those controls will go once a task has sort fields.
+ * blocks. A sort command on the header reorders these blocks.
  */
 export interface TodoList {
 	indent: string;

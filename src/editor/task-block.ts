@@ -1,12 +1,15 @@
 import { indentWidth, leadingWhitespace } from './text';
 
-export type CommandKind = 'description' | 'channel';
+export type CommandKind = 'description' | 'channel' | 'due' | 'created' | 'collapsed';
 
 /** Label drawn in place of the slash command while that line is not being edited. */
-export const DATA_TAG_LABEL: Record<CommandKind, string> = {
+export const DATA_TAG_LABEL: Record<Exclude<CommandKind, 'due' | 'created' | 'collapsed'>, string> = {
 	description: 'DESC',
 	channel: 'CHAN',
 };
+
+/** Label drawn in place of a `/todo` header while that line is not being edited. */
+export const TODO_TAG_LABEL = 'TODO';
 
 export interface TaskLine {
 	line: number;
@@ -57,7 +60,7 @@ export interface LocatedTask {
 	nested: NestedItem | null;
 }
 
-const TODO_HEADER = /^(\s*)\/todo\s*$/i;
+const TODO_HEADER = /^(\s*)\/todo((?:[ \t]+[a-z][a-z0-9]*:[a-z][a-z0-9]*)*)[ \t]*$/i;
 const TASK_PATTERN = /^(\s*)([-*+]|\d+[.)])\s+\[([ xX])\]\s?(.*)$/;
 const BULLET_PATTERN = /^(\s*)([-*+])(\s+)(.*)$/;
 const FENCE_PATTERN = /^[ \t]{0,3}(```+|~~~+)(.*)$/;
@@ -65,16 +68,57 @@ const FENCE_PATTERN = /^[ \t]{0,3}(```+|~~~+)(.*)$/;
 /** Longer aliases are listed first so `/desc` does not match `/d`. */
 const COMMANDS: readonly { alias: string; kind: CommandKind }[] = [
 	{ alias: 'channel', kind: 'channel' },
+	{ alias: 'collapsed', kind: 'collapsed' },
+	{ alias: 'created', kind: 'created' },
+	{ alias: 'date', kind: 'due' },
 	{ alias: 'desc', kind: 'description' },
+	{ alias: 'due', kind: 'due' },
 	{ alias: 'c', kind: 'channel' },
 	{ alias: 'd', kind: 'description' },
 ];
 
-/** Leading indent of a `/todo` line, or null when the line is not only that command. */
-export function todoHeaderIndent(line: string): string | null {
+export interface TodoHeader {
+	indent: string;
+	/** The `/todo` word as written, so `/TODO` keeps its case. */
+	word: string;
+	/** Command values on the header, such as `sort` → `due`. */
+	commands: Record<string, string>;
+}
+
+/** A `/todo` header and its command values, or null when the line is not a header. */
+export function parseTodoHeader(line: string): TodoHeader | null {
 	const match = TODO_HEADER.exec(line);
 	if (!match) return null;
-	return match[1] ?? '';
+	const indent = match[1] ?? '';
+	const commands: Record<string, string> = {};
+	for (const token of (match[2] ?? '').trim().split(/[ \t]+/)) {
+		if (token.length === 0) continue;
+		const split = token.indexOf(':');
+		commands[token.slice(0, split).toLowerCase()] = token.slice(split + 1).toLowerCase();
+	}
+	return { indent, word: line.slice(indent.length, indent.length + '/todo'.length), commands };
+}
+
+export function formatTodoHeader(header: TodoHeader): string {
+	const tokens = Object.keys(header.commands)
+		.sort()
+		.filter((key) => (header.commands[key] ?? '').length > 0)
+		.map((key) => `${key}:${header.commands[key]}`);
+	if (tokens.length === 0) return `${header.indent}${header.word}`;
+	return `${header.indent}${header.word} ${tokens.join(' ')}`;
+}
+
+/** Leading indent of a `/todo` line, or null when the line is not a header. */
+export function todoHeaderIndent(line: string): string | null {
+	return parseTodoHeader(line)?.indent ?? null;
+}
+
+/** Indexes of the `/todo` command word, or null when the line is not a header. */
+export function todoCommandTerm(line: string): { from: number; to: number } | null {
+	const indent = todoHeaderIndent(line);
+	if (indent === null) return null;
+	const from = indent.length;
+	return { from, to: from + '/todo'.length };
 }
 
 export function parseTaskLine(line: string, lineNumber: number): TaskLine | null {
@@ -208,6 +252,23 @@ function collectBlock(lines: readonly string[], task: TaskLine, tabSize: number)
 		if (nested) items.push(nested);
 	}
 	return { task, items, endLine };
+}
+
+/** Commands of one kind that belong to this task, not to a nested checkbox. */
+export function ownedCommands(
+	lines: readonly string[],
+	block: TaskBlock,
+	kind: CommandKind,
+	tabSize: number,
+): TaskCommand[] {
+	const commands: TaskCommand[] = [];
+	for (const item of block.items) {
+		if (item.command?.kind !== kind) continue;
+		const owner = taskBlockAt(lines, item.line, tabSize);
+		if (owner?.block.task.line !== block.task.line) continue;
+		commands.push(item.command);
+	}
+	return commands;
 }
 
 function owningTask(

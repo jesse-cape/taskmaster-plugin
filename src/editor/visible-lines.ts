@@ -24,6 +24,21 @@ export function linesThroughViewport(view: EditorView): { lines: string[]; tabSi
 	return { lines, tabSize };
 }
 
+/** 0-based line indexes touched by the selection, in order. */
+export function selectedLineIndexes(view: EditorView): number[] {
+	const lines = new Set<number>();
+	for (const range of view.state.selection.ranges) {
+		const from = view.state.doc.lineAt(range.from).number - 1;
+		const to = view.state.doc.lineAt(Math.min(range.to, view.state.doc.length)).number - 1;
+		for (let line = from; line <= to; line++) lines.add(line);
+	}
+	return [...lines].sort((a, b) => a - b);
+}
+
+export function editingLinesKey(view: EditorView): string {
+	return selectedLineIndexes(view).join(',');
+}
+
 export function eachVisibleLine(view: EditorView, visit: (line: VisibleLine) => void): void {
 	const doc = view.state.doc;
 	for (const range of view.visibleRanges) {

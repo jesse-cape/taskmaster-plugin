@@ -2,6 +2,8 @@ import { Editor } from 'obsidian';
 import { indentUnit } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 import type { EditorContext } from './actions';
+import { dateOrder } from './date-order';
+import { dateOrderField } from './date-order-field';
 import {
 	changedLines,
 	cursorOffset,
@@ -72,6 +74,8 @@ function contextFromIndent(view: EditorView | null): EditorContext {
 	return {
 		indentUnit: unit.length > 0 ? unit : '\t',
 		tabSize: view?.state.tabSize || 4,
+		now: new Date(),
+		dateOrder: view?.state.field(dateOrderField, false) ?? dateOrder(),
 	};
 }
 

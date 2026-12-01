@@ -16,10 +16,17 @@ import {
 	tryToggleCheckbox,
 	type EditorContext,
 } from './actions';
-import { buildDataTagDecorations, editingLinesKey } from './data-tag';
+import { dateOrderField } from './date-order-field';
+import type { DateOrder } from './date-order';
+import { buildDataTagDecorations } from './data-tag';
+import { buildCommandsBarDecorations } from './commands-bar';
+import { buildDueDateDecorations } from './due-decorations';
+import { buildFoldDecorations } from './fold-decorations';
+import { taskFoldSync } from './fold-sync';
 import { applyToView, contextForView, readView } from './editing';
 import type { DocumentState } from './text';
 import { buildTodoListDecorations } from './todo-border';
+import { editingLinesKey } from './visible-lines';
 
 const BLOCKED_SYNTAX = new Set([
 	'FencedCode',
@@ -30,7 +37,16 @@ const BLOCKED_SYNTAX = new Set([
 ]);
 
 export function taskmasterExtensions(): Extension {
-	return [todoListPlugin(), dataTagPlugin(), taskKeymap()];
+	return [
+		dateOrderField,
+		todoListPlugin(),
+		dataTagPlugin(),
+		dueDatePlugin(),
+		foldPlugin(),
+		taskFoldSync(),
+		commandsBarPlugin(),
+		taskKeymap(),
+	];
 }
 
 function taskKeymap(): Extension {
@@ -130,13 +146,105 @@ function todoListPlugin(): Extension {
 		class {
 			decorations: DecorationSet;
 
+			editingLines: string;
+			order: DateOrder;
+
 			constructor(view: EditorView) {
+				this.editingLines = editingLinesKey(view);
+				this.order = view.state.field(dateOrderField);
 				this.decorations = buildTodoListDecorations(view);
 			}
 
 			update(update: ViewUpdate): void {
-				if (update.docChanged || update.viewportChanged) {
+				const editingLines = editingLinesKey(update.view);
+				const order = update.state.field(dateOrderField);
+				if (
+					update.docChanged ||
+					update.viewportChanged ||
+					editingLines !== this.editingLines ||
+					order !== this.order
+				) {
+					this.editingLines = editingLines;
+					this.order = order;
 					this.decorations = buildTodoListDecorations(update.view);
+				}
+			}
+		},
+		{ decorations: (value) => value.decorations },
+	);
+}
+
+function dueDatePlugin(): Extension {
+	return ViewPlugin.fromClass(
+		class {
+			decorations: DecorationSet;
+			editingLines: string;
+			order: DateOrder;
+
+			constructor(view: EditorView) {
+				this.editingLines = editingLinesKey(view);
+				this.order = view.state.field(dateOrderField);
+				this.decorations = buildDueDateDecorations(view);
+			}
+
+			update(update: ViewUpdate): void {
+				const editingLines = editingLinesKey(update.view);
+				const order = update.state.field(dateOrderField);
+				if (
+					update.docChanged ||
+					update.viewportChanged ||
+					editingLines !== this.editingLines ||
+					order !== this.order
+				) {
+					this.editingLines = editingLines;
+					this.order = order;
+					this.decorations = buildDueDateDecorations(update.view);
+				}
+			}
+		},
+		{ decorations: (value) => value.decorations },
+	);
+}
+
+function foldPlugin(): Extension {
+	return ViewPlugin.fromClass(
+		class {
+			decorations: DecorationSet;
+
+			constructor(view: EditorView) {
+				this.decorations = buildFoldDecorations(view);
+			}
+
+			update(update: ViewUpdate): void {
+				if (update.docChanged || update.viewportChanged) {
+					this.decorations = buildFoldDecorations(update.view);
+				}
+			}
+		},
+		{ decorations: (value) => value.decorations },
+	);
+}
+
+function commandsBarPlugin(): Extension {
+	return ViewPlugin.fromClass(
+		class {
+			decorations: DecorationSet;
+			editingLines: string;
+
+			constructor(view: EditorView) {
+				this.editingLines = editingLinesKey(view);
+				this.decorations = buildCommandsBarDecorations(view);
+			}
+
+			update(update: ViewUpdate): void {
+				const editingLines = editingLinesKey(update.view);
+				if (
+					update.docChanged ||
+					update.viewportChanged ||
+					editingLines !== this.editingLines
+				) {
+					this.editingLines = editingLines;
+					this.decorations = buildCommandsBarDecorations(update.view);
 				}
 			}
 		},

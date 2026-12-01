@@ -3,6 +3,6 @@
 	"name": "Taskmaster",
 	"version": "0.1.0",
 	"minAppVersion": "1.13.0",
-	"description": "Markdown tasks with nested notes, descriptions, and channels.",
+	"description": "Markdown tasks with nested notes, descriptions, channels, due dates, and sorting.",
 	"isDesktopOnly": false
 }

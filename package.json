@@ -1,7 +1,7 @@
 {
 	"name": "taskmaster-plugin",
 	"version": "0.1.0",
-	"description": "Markdown tasks with nested notes, descriptions, and channels.",
+	"description": "Markdown tasks with nested notes, descriptions, channels, due dates, and sorting.",
 	"main": "main.js",
 	"type": "module",
 	"scripts": {
@@ -28,5 +28,8 @@
 		"obsidian": "latest",
 		"typescript": "^5.8.3",
 		"typescript-eslint": "^8.59.1"
+	},
+	"dependencies": {
+		"chrono-node": "^2.10.3"
 	}
 }
