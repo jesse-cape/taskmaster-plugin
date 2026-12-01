@@ -5,7 +5,7 @@ import {
 	EditorView,
 	WidgetType,
 } from '@codemirror/view';
-import { collapsedCreatedLines } from './created';
+import { collapsedMetaLines } from './order';
 import { collapsedChildLines } from './fold';
 import { dateOrderField } from './date-order-field';
 import { dueMarkup, type DueStatus } from './due-date';
@@ -66,7 +66,7 @@ export function buildDueDateDecorations(view: EditorView): DecorationSet {
 		new Date(),
 		editing,
 	);
-	for (const index of collapsedCreatedLines(lines, tabSize, editing)) collapsed.add(index);
+	for (const index of collapsedMetaLines(lines, tabSize, editing)) collapsed.add(index);
 	for (const index of collapsedChildLines(lines, tabSize)) collapsed.add(index);
 	const byTask = new Map(placed.map((item) => [item.taskLine, item]));
 	let lastAdded = -1;

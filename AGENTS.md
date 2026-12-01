@@ -21,7 +21,7 @@ The plugin is unpublished. `versions.json` already maps `0.1.0` to `1.13.0`. `.g
   - /desc oat and whole
   - /channel groceries
   - /due tomorrow
-  - /created 2026-12-01T16:24:00.000Z
+  - /order 1
 - [ ] 
 ```
 
@@ -39,8 +39,8 @@ The bar is a row of commands. A command is either a dropdown or a toggle. Only d
 
 | Option | Order |
 | --- | --- |
-| NONE | Created time, oldest first. This is the default shown before a choice is stored. Until the user picks an option, the written order stays as it is. |
-| DUE | Due date, oldest first. A task with no due date comes after the dated tasks. The same due date uses created time. |
+| NONE | Order number, smallest first. This is the default shown before a choice is stored. Until the user picks an option, the written order stays as it is. |
+| DUE | Due date, oldest first. A task with no due date comes after the dated tasks. The same due date uses the order number, smallest first. |
 
 A blank line between tasks stays with the task above it when the list is reordered.
 
@@ -52,7 +52,7 @@ A blank line between tasks stays with the task above it when the list is reorder
 | EXPAND | Show the nested lines of every top-level task. |
 | COLLAPSE | Hide the nested lines of every top-level task that has any. The task line stays. A nested checkbox and its own notes hide with that task. |
 
-Each collapsed task stores one nested `- /collapsed` line. That line is not a data tag. A triangle on the task line, or the editor's fold arrow, opens or closes that task. Doing so sets **FOLD** back to **NONE**. A task whose only nested line is `/created` has no triangle and is left unchanged by **COLLAPSE**.
+Each collapsed task stores one nested `- /collapsed` line. That line is not a data tag. A triangle on the task line, or the editor's fold arrow, opens or closes that task. Doing so sets **FOLD** back to **NONE**. A task whose only nested line is `/order` has no triangle and is left unchanged by **COLLAPSE**. A leftover `/created` line counts the same way.
 
 A blank line between tasks stays visible. A nested `/todo` list follows its own FOLD choice. The hidden lines use the same collapse as a due-date source line, and the list border closes on the last visible line.
 
@@ -60,17 +60,25 @@ The `/collapsed` marker and Obsidian's own fold are separate. The marker hides n
 
 Do not restore a header-only `expand:none` or `expand:all` hider. A leftover `expand:` token on the header is preserved and ignored. `src/editor/fold-sync.ts` is the only place that reads and writes those editor folds. It dispatches outside the view-plugin update, and it marks its own transactions so they are not read back as a manual fold.
 
-### Created time
+### Order
 
-Every task tracks the instant it was created. The source is a nested `/created` line whose text is a UTC timestamp, `2026-12-01T16:24:00.000Z`. That line collapses until the cursor or selection touches it. It is not a data tag. A `/created` line under a nested checkbox belongs to that checkbox.
+Every task in a list has a numeric order. The source is a nested `/order` line whose text is an integer, `/order 1`. That line collapses until the cursor or selection touches it. It is not a data tag. An `/order` line under a nested checkbox belongs to that checkbox, and it is not the parent task's order.
 
-Enter that creates a task also inserts `/created` with the current time, and leaves the cursor on the new task. Enter at the end of a task whose only nested line is `/created` stays with Obsidian. Tab and Shift+Tab still move that line with the task. Backspace in the `/created` marker deletes the line and does not append the timestamp.
+Enter that creates a task also inserts `/order` with the next integer after the highest order in that list, or `1` when no task has one, and leaves the cursor on the new task. Enter at the end of a task whose only nested line is `/order` stays with Obsidian. Tab and Shift+Tab still move that line with the task. Backspace in the `/order` marker deletes the line and does not append the number.
 
-A task that has no created time receives one when a sort runs. The new times keep those tasks in their current order relative to each other and to tasks that already have a time. When **SORT BY** is already **NONE** or **DUE**, Enter that creates a task sorts the list again.
+A task that has no order receives one when a sort runs. The new numbers keep those tasks in their current order relative to each other and to tasks that already have a number. When no unused integer fits before the next number, the new task shares that number, and the task that was already higher in the list stays higher. When **SORT BY** is already **NONE** or **DUE**, Enter that creates a task sorts the list again. The new task's order is the highest, so **NONE** places it last.
 
 A nested `/todo` line ends the task block above it and starts its own list. It is not sorted into the list above it.
 
-**Enter** at the end of a `/todo` line whose list has no tasks yet inserts `{header indent}- [ ] ` and a `/created` line under it, with the cursor at the end of the task. The end of the header includes the cursor sitting on the `/todo` word while the commands bar hides the saved values. Enter in the middle of `/todo`, or on a `/todo` line that already has tasks, is left to Obsidian.
+**Enter** at the end of a `/todo` line whose list has no tasks yet inserts `{header indent}- [ ] ` and an `/order 1` line under it, with the cursor at the end of the task. The end of the header includes the cursor sitting on the `/todo` word while the commands bar hides the saved values. Enter in the middle of `/todo`, or on a `/todo` line that already has tasks, is left to Obsidian.
+
+A leftover `/created` line is not an order. It stays hidden until the cursor touches it, and sorting or dragging the list deletes it.
+
+### Drag
+
+A grip on each top-level task line drags that task. The nested lines move with it, and a blank line under the task stays with it. The drop stays inside the same list. The top half of a task line inserts the dragged task before it. The bottom half, or any nested line, inserts it after that task. The header inserts it before the first task. Dropping a task on its current place does nothing.
+
+After a move, every top-level task in that list is numbered `/order 1`, `/order 2`, `/order 3`, and so on from the top. **SORT BY** is stored as **NONE**. Other header commands stay. A nested checkbox is not its own drag target.
 
 ### Task line
 
@@ -92,10 +100,11 @@ A nested bullet (`-`, `*`, or `+`, and not itself a checkbox) may start with a s
 | `/desc` | `/d` | Description. Text after the command is the detail (`/desc oat`, `/d: oat`). |
 | `/channel` | `/c` | Channel. Text after the command is the channel name. |
 | `/due` | `/date` | Due date. Text after the command is the date (`/due tomorrow`, `/date 1/6/26`). |
-| `/created` | | Created time. Text after the command is a UTC timestamp. Enter writes this; it is not typed by hand. |
+| `/order` | | Order. Text after the command is an integer. Enter and a drag write this; it is not typed by hand. |
+| `/created` | | Leftover created time. It is hidden, it is not an order, and a sort or a drag deletes it. |
 | `/collapsed` | | Collapse marker. **FOLD** and the task triangle write this. It has no detail text. |
 
-`/describe`, `/done`, `/dates`, `/duel`, `/create`, and `/collapse` are ordinary notes, not commands. A bullet at the same indent as the task is not nested under it. Several description or channel lines are allowed. The channel is only the markdown line; there is no channel list or picker yet.
+`/describe`, `/done`, `/dates`, `/duel`, `/create`, `/ordered`, and `/collapse` are ordinary notes, not commands. A bullet at the same indent as the task is not nested under it. Several description or channel lines are allowed. The channel is only the markdown line; there is no channel list or picker yet.
 
 The first `/due` or `/date` line in the block whose text is entirely one date is the task's due date. A later due line is left as written. A body that is not a date stays visible and is not the due date. A nested checkbox owns the due line under it, not the parent task.
 
@@ -134,12 +143,12 @@ Return control to Obsidian (`null` from the pure editors) whenever a case below 
 | Input | When | Result |
 | --- | --- | --- |
 | Shift+Enter | On a task, or on any line in its block | Insert a plain bullet `- ` after the current line's subtree. On the task line, indent it one editor indent level deeper. On a nested bullet, use that bullet's indent. Cursor goes after the marker so the user can type `/desc` or ordinary text. |
-| Enter | On any nested line in the block | Insert the next task after the whole block, at the owning task's indent. Same marker. Checkbox unchecked, with a trailing space. A `/created` line follows it. Cursor at the end of the new task line. Numbered markers increment by one (`1.` becomes `2.`). Later items are not renumbered. |
-| Enter | At the end of a non-empty task that has nested lines other than `/created` or `/collapsed` | Same as Enter on a nested line. Do not insert the new task between the title and its notes. |
-| Enter | Middle of the task title, empty task title, a task with no nested lines, or a task whose only nested lines are `/created` or `/collapsed` | Leave it to Obsidian. |
+| Enter | On any nested line in the block | Insert the next task after the whole block, at the owning task's indent. Same marker. Checkbox unchecked, with a trailing space. An `/order` line follows it. Cursor at the end of the new task line. Numbered markers increment by one (`1.` becomes `2.`). Later items are not renumbered. |
+| Enter | At the end of a non-empty task that has nested lines other than `/order`, `/created`, or `/collapsed` | Same as Enter on a nested line. Do not insert the new task between the title and its notes. |
+| Enter | Middle of the task title, empty task title, a task with no nested lines, or a task whose only nested lines are `/order`, `/created`, or `/collapsed` | Leave it to Obsidian. |
 | Tab / Shift+Tab | The task has nested lines and the cursor is anywhere in the block | Indent or outdent the task and every nested line by one editor indent unit. Shift+Tab on a task already at column 0 does nothing and must not outdent the nested lines alone. |
 | Tab / Shift+Tab | Task has no nested lines | Leave it to Obsidian. |
-| Backspace | Cursor is in a slash-command marker (at or before the command text) and that line has no deeper children | Delete that line. For a description, append its detail text to the task title. For a channel, a due date, a created time, or a collapse marker, do not append the text. Deleting a collapse marker clears a bulk **FOLD** choice. Cursor ends on the task line. |
+| Backspace | Cursor is in a slash-command marker (at or before the command text) and that line has no deeper children | Delete that line. For a description, append its detail text to the task title. For a channel, a due date, an order, a created time, or a collapse marker, do not append the text. Deleting a collapse marker clears a bulk **FOLD** choice. Cursor ends on the task line. |
 | Backspace | Inside the command text, on a plain note, or the command line has deeper children | Leave it to Obsidian. |
 | Mod+Enter | On any nested line | Toggle the task checkbox between `[ ]` and `[x]`. Cursor stays put. |
 | Mod+Enter | On the task line | Leave it to Obsidian. |
@@ -170,18 +179,20 @@ src/editor/date-order.ts    the saved month-first or day-first order
 src/editor/date-order-field.ts  that order inside an open editor
 src/editor/due-date.ts      parse, format, and place a due date
 src/editor/due-decorations.ts  the right-aligned date and the collapsed source line
-src/editor/created.ts       the created timestamp and its collapsed line
+src/editor/order.ts         the order number, and removal of a leftover created time
 src/editor/list-commands.ts dropdown and toggle commands on a list
-src/editor/sort-list.ts     reorder a list by created time or due date
+src/editor/sort-list.ts     reorder a list by order number or due date
+src/editor/drag-list.ts     move one task and renumber the list
+src/editor/drag-decorations.ts  the grip and the insertion line
 src/editor/fold.ts          collapse a task, and apply FOLD to a list
 src/editor/fold-decorations.ts  the triangle that folds one task
 src/editor/fold-sync.ts     keep the editor fold arrows in step with FOLD
 src/editor/commands-bar.ts  the commands bar on the /todo header
-src/editor/extension.ts     keymap, data tags, due date, fold, commands bar, and the list border
+src/editor/extension.ts     keymap, data tags, due date, fold, drag, commands bar, and the list border
 tests/actions.test.ts       behavior contract; run with npm test
 ```
 
-`styles.css` paints `.taskmaster-data-tag-description` and `.taskmaster-data-tag-channel` from the CSS variables in `settings.ts`. The tag is the only colored part of its line. `.taskmaster-todo-list` draws the list border on `.cm-line`. `.taskmaster-due-date` paints the due-date chip, and `.taskmaster-due-collapsed` hides a due source line, a created source line, or the nested lines of a collapsed task. When a hidden line is the last line of the list, the bottom border moves to the last visible line. `.taskmaster-commands` paints the commands bar. `.taskmaster-fold` paints the triangle on a task line.
+`styles.css` paints `.taskmaster-data-tag-description` and `.taskmaster-data-tag-channel` from the CSS variables in `settings.ts`. The tag is the only colored part of its line. `.taskmaster-todo-list` draws the list border on `.cm-line`. `.taskmaster-due-date` paints the due-date chip, and `.taskmaster-due-collapsed` hides a due source line, an order line, a leftover created line, or the nested lines of a collapsed task. When a hidden line is the last line of the list, the bottom border moves to the last visible line. `.taskmaster-commands` paints the commands bar. `.taskmaster-fold` paints the triangle on a task line. `.taskmaster-drag` paints the grip. `.taskmaster-drop-before` and `.taskmaster-drop-after` paint the insertion line.
 
 When a key is handled, the CodeMirror selection is a position in the document after the change. Keep `changedLines` and the cursor offset in sync; `tests/actions.test.ts` checks that the splice reproduces the new lines.
 

@@ -1,7 +1,7 @@
 {
 	"name": "taskmaster-plugin",
 	"version": "0.1.0",
-	"description": "Markdown tasks with nested notes, descriptions, channels, due dates, and sorting.",
+	"description": "Markdown tasks with nested notes, descriptions, channels, due dates, and manual ordering.",
 	"main": "main.js",
 	"type": "module",
 	"scripts": {

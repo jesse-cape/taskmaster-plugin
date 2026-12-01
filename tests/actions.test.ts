@@ -17,6 +17,7 @@ import {
 	TODO_TAG_LABEL,
 	todoCommandTerm,
 } from '../src/editor/task-block';
+import { moveTodoTask, resolveDrop, taskDropChanges } from '../src/editor/drag-list';
 import { dueMarkup, dueStatus, formatDueDate, parseDueDate } from '../src/editor/due-date';
 import { collapsedChildLines, foldControls, matchTaskFolds, toggleTaskFold } from '../src/editor/fold';
 import { applyListCommand } from '../src/editor/list-commands';
@@ -30,13 +31,12 @@ import {
 } from '../src/editor/text';
 
 const NOW = new Date('2026-12-01T16:24:00.000Z');
-const STAMP = NOW.toISOString();
 
 const TAB: EditorContext = { indentUnit: '\t', tabSize: 4, now: NOW, dateOrder: 'mdy' };
 const SPACES: EditorContext = { indentUnit: '  ', tabSize: 2, now: NOW, dateOrder: 'mdy' };
 
-function createdLine(indent = '\t'): string {
-	return `${indent}- /created ${STAMP}`;
+function orderLine(order = 1, indent = '\t'): string {
+	return `${indent}- /order ${order}`;
 }
 
 function run(
@@ -86,7 +86,7 @@ test('enter on a nested bullet starts the next task after the whole block', () =
 		'\t- pack a bag',
 		'\t- /desc oat and whole',
 		'- [ ] ',
-		createdLine(),
+		orderLine(),
 	]);
 	assert.deepEqual(result?.cursor, { line: 4, ch: '- [ ] '.length });
 });
@@ -107,7 +107,7 @@ test('enter at the end of a task skips every nested line', () => {
 		'\t- /desc oat',
 		'\t- /channel shop',
 		'- [ ] ',
-		createdLine(),
+		orderLine(),
 		'- [ ] Eggs',
 	]);
 	assert.equal(result?.cursor.line, 4);
@@ -122,7 +122,7 @@ test('enter on a nested task uses that task indentation', () => {
 		'\t- [ ] Child',
 		'\t\t- /c kids',
 		'\t- [ ] ',
-		createdLine('\t\t'),
+		orderLine(1, '\t\t'),
 	]);
 });
 
@@ -193,13 +193,13 @@ test('backspace in a channel marker removes the line', () => {
 	assert.equal(result?.cursor.line, 1);
 });
 
-test('enter on a task whose only nested line is its created time is left to the editor', () => {
-	const lines = ['/todo', '- [ ] Buy milk', '\t- /created 2026-12-01T16:24:00.000Z'];
+test('enter on a task whose only nested line is its order is left to the editor', () => {
+	const lines = ['/todo', '- [ ] Buy milk', '\t- /order 1'];
 	assert.equal(run(tryEnter, lines, { line: 1, ch: lines[1]?.length ?? 0 }), null);
 });
 
-test('backspace in a created marker removes the line without appending the time', () => {
-	const lines = ['/todo', '- [ ] Buy milk', '\t- /created 2026-12-01T16:24:00.000Z'];
+test('backspace in an order marker removes the line without appending the number', () => {
+	const lines = ['/todo', '- [ ] Buy milk', '\t- /order 1'];
 	const result = run(tryBackspace, lines, { line: 2, ch: '\t- '.length });
 	assert.deepEqual(result?.lines, ['/todo', '- [ ] Buy milk']);
 });
@@ -239,11 +239,11 @@ test('numbered and starred tasks keep their marker on the next task', () => {
 		ch: '   - /desc note'.length,
 	});
 	assert.equal(numbered?.lines[3], '2. [ ] ');
-	assert.equal(numbered?.lines[4], createdLine());
+	assert.equal(numbered?.lines[4], orderLine());
 
 	const starred = run(tryEnter, ['/todo', '* [x] Done', '\t- /d note'], { line: 2, ch: 4 });
 	assert.equal(starred?.lines[3], '* [ ] ');
-	assert.equal(starred?.lines[4], createdLine());
+	assert.equal(starred?.lines[4], orderLine());
 });
 
 test('a data tag replaces the slash command, its colon, and one separator', () => {
@@ -296,6 +296,9 @@ test('slash commands match the short and long names only as whole words', () => 
 	assert.equal(parseSlashCommand('/done'), null);
 	assert.equal(parseSlashCommand('/dates'), null);
 	assert.equal(parseSlashCommand('/duel'), null);
+	assert.equal(parseSlashCommand('/order 2')?.kind, 'order');
+	assert.equal(parseSlashCommand('/order 2')?.body, '2');
+	assert.equal(parseSlashCommand('/ordered'), null);
 	assert.equal(parseSlashCommand('/created 2026-12-01T16:24:00.000Z')?.kind, 'created');
 	assert.equal(parseSlashCommand('/collapsed')?.kind, 'collapsed');
 	assert.equal(parseSlashCommand('/create'), null);
@@ -318,7 +321,7 @@ test('add description inserts a /desc bullet, or focuses an existing one', () =>
 
 test('enter at the end of an empty /todo inserts the first task', () => {
 	const created = run(tryEnter, ['/todo'], { line: 0, ch: '/todo'.length });
-	assert.deepEqual(created?.lines, ['/todo', '- [ ] ', createdLine()]);
+	assert.deepEqual(created?.lines, ['/todo', '- [ ] ', orderLine()]);
 	assert.deepEqual(created?.cursor, { line: 1, ch: '- [ ] '.length });
 
 	const indented = run(tryEnter, ['\t/TODO'], { line: 0, ch: '\t/TODO'.length });
@@ -371,7 +374,7 @@ test('enter stays inside the current todo list', () => {
 		'- [ ] A',
 		'\t- note',
 		'- [ ] ',
-		createdLine(),
+		orderLine(),
 		'/todo',
 		'- [ ] B',
 	]);
@@ -470,30 +473,38 @@ function mustDate(body: string, order: 'mdy' | 'dmy'): Date {
 	return date;
 }
 
-test('sort by none orders tasks by created time and stamps tasks that have none', () => {
+test('sort by none orders tasks by order and numbers tasks that have none', () => {
 	const fresh = sort(['/todo', '- [ ] A', '- [ ] B']);
 	assert.equal(fresh?.lines[0], '/todo sort:none');
 	assert.equal(fresh?.lines[1], '- [ ] A');
-	assert.equal(fresh?.lines[2], `\t- /created ${new Date(NOW.getTime() - 1).toISOString()}`);
+	assert.equal(fresh?.lines[2], orderLine(1));
 	assert.equal(fresh?.lines[3], '- [ ] B');
-	assert.equal(fresh?.lines[4], createdLine());
+	assert.equal(fresh?.lines[4], orderLine(2));
 	assert.equal(sort(fresh?.lines ?? [], 'none'), null);
 
 	const ordered = sort([
 		'/todo',
 		'- [ ] Later',
-		'\t- /created 2026-12-01T00:00:03.000Z',
+		'\t- /order 3',
 		'- [ ] Sooner',
-		'\t- /created 2026-12-01T00:00:01.000Z',
+		'\t- /order 1',
 	]);
 	assert.deepEqual(ordered?.lines, [
 		'/todo sort:none',
 		'- [ ] Sooner',
-		'\t- /created 2026-12-01T00:00:01.000Z',
+		'\t- /order 1',
 		'- [ ] Later',
-		'\t- /created 2026-12-01T00:00:03.000Z',
+		'\t- /order 3',
 	]);
 	assert.equal(ordered?.cursor.line, 3);
+
+	const gap = sort(['/todo', '- [ ] A', '\t- /order 1', '- [ ] B', '- [ ] C', '\t- /order 2']);
+	assert.equal(gap?.lines[1], '- [ ] A');
+	assert.equal(gap?.lines[2], orderLine(1));
+	assert.equal(gap?.lines[3], '- [ ] B');
+	assert.equal(gap?.lines[4], orderLine(2));
+	assert.equal(gap?.lines[5], '- [ ] C');
+	assert.equal(gap?.lines[6], '\t- /order 2');
 });
 
 test('sort by due date puts the earliest date first and undated tasks last', () => {
@@ -501,15 +512,15 @@ test('sort by due date puts the earliest date first and undated tasks last', () 
 		'/todo',
 		'- [ ] Later',
 		'\t- /due April 10 2026',
-		'\t- /created 2026-12-01T00:00:03.000Z',
+		'\t- /order 3',
 		'- [ ] Same',
 		'\t- /due April 10 2026',
-		'\t- /created 2026-12-01T00:00:00.000Z',
+		'\t- /order 1',
 		'- [ ] Sooner',
 		'\t- /due April 2 2026',
-		'\t- /created 2026-12-01T00:00:02.000Z',
+		'\t- /order 2',
 		'- [ ] Undated',
-		'\t- /created 2026-12-01T00:00:01.000Z',
+		'\t- /order 4',
 	], 'due');
 	assert.deepEqual(
 		result?.lines.filter((line) => line.startsWith('- ')),
@@ -518,63 +529,74 @@ test('sort by due date puts the earliest date first and undated tasks last', () 
 	assert.equal(result?.lines[0], '/todo sort:due');
 });
 
-test('a nested task keeps its own created time', () => {
+test('a nested task keeps its own order', () => {
 	const result = sort([
 		'/todo',
 		'- [ ] Parent',
-		'\t- /created 2026-12-01T00:00:02.000Z',
+		'\t- /order 2',
 		'\t- [ ] Child',
-		'\t\t- /created 2026-12-01T00:00:00.000Z',
+		'\t\t- /order 0',
 		'- [ ] Other',
-		'\t- /created 2026-12-01T00:00:01.000Z',
+		'\t- /order 1',
 	]);
 	assert.equal(result?.lines[1], '- [ ] Other');
 	assert.equal(result?.lines[3], '- [ ] Parent');
+	assert.equal(result?.lines.includes('\t\t- /order 0'), true);
 });
 
 test('a blank line stays with the task above it when the list is sorted', () => {
 	const result = sort([
 		'/todo',
 		'- [ ] B',
-		'\t- /created 2026-12-01T00:00:02.000Z',
+		'\t- /order 2',
 		'',
 		'- [ ] A',
-		'\t- /created 2026-12-01T00:00:01.000Z',
+		'\t- /order 1',
 	]);
 	assert.deepEqual(result?.lines, [
 		'/todo sort:none',
 		'- [ ] A',
-		'\t- /created 2026-12-01T00:00:01.000Z',
+		'\t- /order 1',
 		'- [ ] B',
-		'\t- /created 2026-12-01T00:00:02.000Z',
+		'\t- /order 2',
 		'',
 	]);
 });
 
-test('enter in a sorted list puts the new task in created order', () => {
+test('enter in a sorted list puts the new task last by order', () => {
 	const result = run(
 		tryEnter,
 		[
 			'/todo sort:none',
 			'- [ ] A',
-			'\t- /created 2026-12-01T00:00:01.000Z',
+			'\t- /order 1',
 			'\t- note',
 			'- [ ] B',
-			'\t- /created 2026-12-01T00:00:02.000Z',
+			'\t- /order 2',
 		],
 		{ line: 3, ch: 4 },
 	);
 	assert.deepEqual(result?.lines, [
 		'/todo sort:none',
 		'- [ ] A',
-		'\t- /created 2026-12-01T00:00:01.000Z',
+		'\t- /order 1',
 		'\t- note',
 		'- [ ] B',
-		'\t- /created 2026-12-01T00:00:02.000Z',
+		'\t- /order 2',
 		'- [ ] ',
-		createdLine(),
+		orderLine(3),
 	]);
 	assert.equal(result?.cursor.line, 6);
+});
+
+test('sorting removes a leftover created line', () => {
+	const result = sort(
+		['/todo', '- [ ] A', '\t- /created 2026-12-01T00:00:01.000Z', '\t- note'],
+		'none',
+		{ line: 2, ch: 4 },
+	);
+	assert.deepEqual(result?.lines, ['/todo sort:none', '- [ ] A', orderLine(1), '\t- note']);
+	assert.deepEqual(result?.cursor, { line: 1, ch: '- [ ] A'.length });
 });
 
 test('a collapsed task hides its nested lines and keeps the task line', () => {
@@ -609,7 +631,7 @@ test('fold collapse closes top-level tasks and leaves a sort choice in place', (
 			'- [ ] A',
 			'\t- note',
 			'- [ ] B',
-			'\t- /created 2026-12-01T00:00:01.000Z',
+			'\t- /order 1',
 		],
 		{ line: 2, ch: 4 },
 	);
@@ -619,7 +641,7 @@ test('fold collapse closes top-level tasks and leaves a sort choice in place', (
 		'\t- /collapsed',
 		'\t- note',
 		'- [ ] B',
-		'\t- /created 2026-12-01T00:00:01.000Z',
+		'\t- /order 1',
 	]);
 	assert.equal(collapsed?.cursor.line, 1);
 	assert.deepEqual(foldControls(collapsed?.lines ?? [], 4), [{ line: 1, collapsed: true }]);
@@ -634,7 +656,7 @@ test('fold collapse closes top-level tasks and leaves a sort choice in place', (
 		'- [ ] A',
 		'\t- note',
 		'- [ ] B',
-		'\t- /created 2026-12-01T00:00:01.000Z',
+		'\t- /order 1',
 	]);
 });
 
@@ -715,8 +737,8 @@ test('backspace in a collapse marker removes it and clears a bulk fold choice', 
 	assert.equal(result?.cursor.line, 1);
 });
 
-test('enter on a task whose only nested lines are created and collapsed is left to the editor', () => {
-	const lines = ['/todo', '- [ ] Buy milk', '\t- /collapsed', '\t- /created 2026-12-01T16:24:00.000Z'];
+test('enter on a task whose only nested lines are order and collapsed is left to the editor', () => {
+	const lines = ['/todo', '- [ ] Buy milk', '\t- /collapsed', '\t- /order 1'];
 	assert.equal(run(tryEnter, lines, { line: 1, ch: lines[1]?.length ?? 0 }), null);
 });
 
@@ -741,6 +763,80 @@ test('a nested todo list uses its own fold choice', () => {
 test('a sort value on the header still opens a todo list', () => {
 	assert.equal(todoListAt(['/todo sort:due', '- [ ] A'], 1, 4)?.tasks.length, 1);
 	assert.equal(todoListAt(['/todo sort', '- [ ] A'], 1, 4), null);
+});
+
+test('collapse leaves a task whose only nested line is its order', () => {
+	const result = run(
+		(state, ctx) => applyListCommand(state, 0, 'fold', 'collapse', ctx),
+		['/todo', '- [ ] A', '\t- /order 1'],
+		{ line: 1, ch: 0 },
+	);
+	assert.deepEqual(result?.lines, ['/todo fold:collapse', '- [ ] A', '\t- /order 1']);
+	assert.deepEqual(foldControls(result?.lines ?? [], 4), []);
+});
+
+test('dragging a task rewrites every order from the top and sets sort to none', () => {
+	const lines = [
+		'/todo fold:collapse sort:due',
+		'- [ ] A',
+		'\t- /order 1',
+		'\t- note',
+		'- [ ] B',
+		'\t- /order 2',
+		'',
+		'- [ ] C',
+		'\t- /order 4',
+		'\t- [ ] Child',
+		'\t\t- /order 9',
+	];
+	const result = run((state, ctx) => moveTodoTask(state, 7, 1, ctx), lines, { line: 10, ch: 4 });
+	assert.deepEqual(result?.lines, [
+		'/todo fold:collapse sort:none',
+		'- [ ] C',
+		'\t- /order 1',
+		'\t- [ ] Child',
+		'\t\t- /order 9',
+		'- [ ] A',
+		'\t- /order 2',
+		'\t- note',
+		'- [ ] B',
+		'\t- /order 3',
+		'',
+	]);
+	assert.deepEqual(result?.cursor, { line: 4, ch: 4 });
+});
+
+test('dropping a task on its current place does nothing', () => {
+	const lines = ['/todo', '- [ ] A', '\t- /order 1', '- [ ] B', '\t- /order 4'];
+	assert.equal(run((state, ctx) => moveTodoTask(state, 1, 3, ctx), lines, { line: 1, ch: 0 }), null);
+	assert.equal(taskDropChanges(lines, 4, 1, 3), false);
+	assert.equal(run((state, ctx) => moveTodoTask(state, 3, null, ctx), lines, { line: 1, ch: 0 }), null);
+});
+
+test('a drag does not leave its own list', () => {
+	const lines = ['/todo', '- [ ] A', '\t- /order 1', '/todo', '- [ ] B', '\t- /order 1'];
+	assert.equal(run((state, ctx) => moveTodoTask(state, 1, 4, ctx), lines, { line: 1, ch: 0 }), null);
+	assert.equal(resolveDrop(lines, 4, 1, 4, 'before'), null);
+});
+
+test('the top of a task inserts before it and the rest inserts after it', () => {
+	const lines = [
+		'/todo',
+		'- [ ] A',
+		'\t- /order 1',
+		'\t- note',
+		'- [ ] B',
+		'\t- /order 2',
+		'',
+		'- [ ] C',
+		'\t- /order 4',
+	];
+	assert.deepEqual(resolveDrop(lines, 4, 7, 1, 'before'), { headerLine: 0, beforeLine: 1 });
+	assert.deepEqual(resolveDrop(lines, 4, 7, 1, 'after'), { headerLine: 0, beforeLine: 4 });
+	assert.deepEqual(resolveDrop(lines, 4, 7, 3, 'before'), { headerLine: 0, beforeLine: 4 });
+	assert.deepEqual(resolveDrop(lines, 4, 7, 0, 'after'), { headerLine: 0, beforeLine: 1 });
+	assert.deepEqual(resolveDrop(lines, 4, 1, 8, 'before'), { headerLine: 0, beforeLine: null });
+	assert.equal(taskDropChanges(lines, 4, 7, 1), true);
 });
 
 function sort(

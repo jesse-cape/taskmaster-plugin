@@ -61,7 +61,15 @@ export function buildDataTagDecorations(view: EditorView): DecorationSet {
 			return;
 		}
 		const term = commandTermAt(lines, line.index, tabSize);
-		if (!term || term.kind === 'due' || term.kind === 'created' || term.kind === 'collapsed') return;
+		if (
+			!term ||
+			term.kind === 'due' ||
+			term.kind === 'order' ||
+			term.kind === 'created' ||
+			term.kind === 'collapsed'
+		) {
+			return;
+		}
 		lastAdded = addTag(
 			builder,
 			lastAdded,
@@ -85,7 +93,7 @@ function addTag(
 	termFrom: number,
 	termTo: number,
 	label: string,
-	kind: Exclude<CommandKind, 'due' | 'created' | 'collapsed'> | 'todo',
+	kind: Exclude<CommandKind, 'due' | 'order' | 'created' | 'collapsed'> | 'todo',
 ): number {
 	const from = lineFrom + termFrom;
 	const to = lineFrom + termTo;

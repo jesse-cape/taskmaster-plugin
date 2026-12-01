@@ -1,5 +1,5 @@
-import { createdStampLine } from './created';
 import { clearBulkFold } from './fold';
+import { nextTaskOrder, orderLine } from './order';
 import type { DateOrder } from './date-order';
 import { reorderTodoList, sortModeFromLine } from './sort-list';
 import {
@@ -84,7 +84,7 @@ export function tryIndent(
 /**
  * Backspace in a slash-command marker removes that line.
  * A description's detail text is joined onto the task title.
- * A channel name, due date, created time, or collapse marker is not.
+ * A channel name, due date, order, created time, or collapse marker is not.
  * Deleting a collapse marker also clears a bulk FOLD choice.
  */
 export function tryBackspace(state: DocumentState, ctx: EditorContext): DocumentState | null {
@@ -151,9 +151,11 @@ function finishNewTask(
 	taskIndent: string,
 	ctx: EditorContext,
 ): DocumentState {
+	const list = todoListAt(state.lines, headerLine, ctx.tabSize);
+	const order = list ? nextTaskOrder(state.lines, list, ctx.tabSize) : 1;
 	const inserted = insertLines(state, index, [
 		taskLine,
-		createdStampLine(taskIndent, ctx.indentUnit, ctx.now),
+		orderLine(taskIndent, ctx.indentUnit, order),
 	]);
 	const mode = sortModeFromLine(inserted.lines[headerLine] ?? '');
 	if (!mode) return inserted;
@@ -163,7 +165,8 @@ function finishNewTask(
 function hasUserNested(block: TaskBlock): boolean {
 	for (let index = block.task.line + 1; index <= block.endLine; index++) {
 		const item = block.items.find((entry) => entry.line === index);
-		if (item?.command?.kind === 'created' || item?.command?.kind === 'collapsed') continue;
+		const kind = item?.command?.kind;
+		if (kind === 'created' || kind === 'order' || kind === 'collapsed') continue;
 		return true;
 	}
 	return false;

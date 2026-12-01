@@ -1,9 +1,9 @@
 import { indentWidth, leadingWhitespace } from './text';
 
-export type CommandKind = 'description' | 'channel' | 'due' | 'created' | 'collapsed';
+export type CommandKind = 'description' | 'channel' | 'due' | 'order' | 'created' | 'collapsed';
 
 /** Label drawn in place of the slash command while that line is not being edited. */
-export const DATA_TAG_LABEL: Record<Exclude<CommandKind, 'due' | 'created' | 'collapsed'>, string> = {
+export const DATA_TAG_LABEL: Record<Exclude<CommandKind, 'due' | 'order' | 'created' | 'collapsed'>, string> = {
 	description: 'DESC',
 	channel: 'CHAN',
 };
@@ -70,6 +70,7 @@ const COMMANDS: readonly { alias: string; kind: CommandKind }[] = [
 	{ alias: 'channel', kind: 'channel' },
 	{ alias: 'collapsed', kind: 'collapsed' },
 	{ alias: 'created', kind: 'created' },
+	{ alias: 'order', kind: 'order' },
 	{ alias: 'date', kind: 'due' },
 	{ alias: 'desc', kind: 'description' },
 	{ alias: 'due', kind: 'due' },

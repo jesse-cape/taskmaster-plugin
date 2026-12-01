@@ -126,7 +126,7 @@ function foldsInBlock(view: EditorView, block: TaskBlock): { from: number; to: n
 function blockCanFold(block: TaskBlock): boolean {
 	for (let line = block.task.line + 1; line <= block.endLine; line++) {
 		const kind = block.items.find((item) => item.line === line)?.command?.kind;
-		if (kind !== 'created' && kind !== 'collapsed') return true;
+		if (kind !== 'created' && kind !== 'order' && kind !== 'collapsed') return true;
 	}
 	return false;
 }

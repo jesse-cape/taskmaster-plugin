@@ -1,6 +1,6 @@
 import { RangeSetBuilder } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView } from '@codemirror/view';
-import { collapsedCreatedLines } from './created';
+import { collapsedMetaLines } from './order';
 import { collapsedChildLines } from './fold';
 import { dateOrderField } from './date-order-field';
 import { dueMarkup } from './due-date';
@@ -34,7 +34,7 @@ export function buildTodoListDecorations(view: EditorView): DecorationSet {
 		new Date(),
 		editing,
 	).collapsed;
-	for (const index of collapsedCreatedLines(lines, tabSize, editing)) hidden.add(index);
+	for (const index of collapsedMetaLines(lines, tabSize, editing)) hidden.add(index);
 	for (const index of collapsedChildLines(lines, tabSize)) hidden.add(index);
 	let lastAdded = -1;
 	eachVisibleLine(view, (line) => {

@@ -1,5 +1,5 @@
 import type { EditorContext } from './actions';
-import { createdStampLine, taskCreated } from './created';
+import { stripCreatedLines, taskOrder, writeChunkOrder, type ChunkCursor } from './order';
 import { taskDueDate } from './due-date';
 import { formatTodoHeader, parseTodoHeader, type TaskBlock } from './task-block';
 import type { Cursor, DocumentState } from './text';
@@ -10,7 +10,7 @@ export type SortMode = 'none' | 'due';
 interface SortBlock {
 	lines: string[];
 	taskIndent: string;
-	created: number | null;
+	order: number | null;
 	dueDay: number | null;
 	origin: number;
 	cursorLocal: number | null;
@@ -19,10 +19,9 @@ interface SortBlock {
 
 /**
  * Reorder one todo list and remember the choice on its header.
- * NONE orders by created time, oldest first. DUE orders by due date, oldest
- * first, and tasks without a due date follow. Equal keys keep created order.
- * A task without a created time gets one that keeps its place among the other
- * tasks that also have none.
+ * NONE orders by order number, smallest first. DUE orders by due date, oldest
+ * first, and tasks without a due date follow. Equal keys keep order number.
+ * A task without an order gets one that keeps its place among the other tasks.
  */
 export function reorderTodoList(
 	state: DocumentState,
@@ -37,19 +36,18 @@ export function reorderTodoList(
 	const blocks = list.tasks.map((block) =>
 		prepareBlock(state.lines, block, list.endLine, state.cursor, ctx),
 	);
-	const created = fillCreated(
-		blocks.map((block) => block.created),
-		ctx.now.getTime(),
-	);
+	const orders = fillOrders(blocks.map((block) => block.order));
 	for (let index = 0; index < blocks.length; index++) {
 		const block = blocks[index];
-		const stamp = created[index];
-		if (!block || stamp == null) continue;
-		if (block.created == null) {
-			block.lines.splice(1, 0, createdStampLine(block.taskIndent, ctx.indentUnit, new Date(stamp)));
-			if (block.cursorLocal != null && block.cursorLocal >= 1) block.cursorLocal += 1;
-		}
-		block.created = stamp;
+		const order = orders[index];
+		if (!block || order == null) continue;
+		let cursor: ChunkCursor | null =
+			block.cursorLocal == null ? null : { local: block.cursorLocal, ch: block.cursorCh };
+		cursor = stripCreatedLines(block.lines, ctx.tabSize, cursor);
+		cursor = writeChunkOrder(block.lines, order, block.taskIndent, ctx.indentUnit, ctx.tabSize, cursor);
+		block.order = order;
+		block.cursorLocal = cursor?.local ?? null;
+		if (cursor) block.cursorCh = cursor.ch;
 	}
 
 	const sorted = blocks.slice().sort((left, right) => compareBlocks(mode, left, right));
@@ -93,7 +91,7 @@ function prepareBlock(
 	return {
 		lines: lines.slice(block.task.line, end),
 		taskIndent: block.task.indent,
-		created: taskCreated(lines, block, ctx.tabSize)?.getTime() ?? null,
+		order: taskOrder(lines, block, ctx.tabSize),
 		dueDay: due ? calendarDay(due) : null,
 		origin: block.task.line,
 		cursorLocal: local,
@@ -101,7 +99,7 @@ function prepareBlock(
 	};
 }
 
-function fillCreated(existing: readonly (number | null)[], now: number): number[] {
+function fillOrders(existing: readonly (number | null)[]): number[] {
 	const keys: (number | null)[] = existing.slice();
 	let index = 0;
 	while (index < keys.length) {
@@ -115,26 +113,24 @@ function fillCreated(existing: readonly (number | null)[], now: number): number[
 		const next = end < keys.length ? keys[end] ?? null : null;
 		const count = end - index;
 		for (let offset = 0; offset < count; offset++) {
-			keys[index + offset] = fillGap(previous, next, offset, count, now);
+			keys[index + offset] = gapValue(previous, next, offset, count);
 		}
 		index = end;
 	}
-	return keys.map((key) => key ?? now);
+	return keys.map((key, position) => key ?? position + 1);
 }
 
-function fillGap(
+function gapValue(
 	previous: number | null,
 	next: number | null,
 	offset: number,
 	count: number,
-	now: number,
 ): number {
-	if (previous == null && next == null) return now - (count - 1 - offset);
+	if (previous == null && next == null) return offset + 1;
 	if (previous == null && next != null) return next - (count - offset);
-	if (previous != null && next == null) return Math.max(previous + 1, now) + offset;
-	if (previous == null || next == null) return now;
-	const gap = next - previous;
-	const step = Math.floor(gap / (count + 1));
+	if (previous != null && next == null) return previous + 1 + offset;
+	if (previous == null || next == null) return offset + 1;
+	const step = Math.floor((next - previous) / (count + 1));
 	if (step > 0) return previous + step * (offset + 1);
 	return previous + offset + 1;
 }
@@ -147,8 +143,8 @@ function compareBlocks(mode: SortMode, left: SortBlock, right: SortBlock): numbe
 			return left.dueDay - right.dueDay;
 		}
 	}
-	const created = (left.created ?? 0) - (right.created ?? 0);
-	if (created !== 0) return created;
+	const order = (left.order ?? 0) - (right.order ?? 0);
+	if (order !== 0) return order;
 	return left.origin - right.origin;
 }
 

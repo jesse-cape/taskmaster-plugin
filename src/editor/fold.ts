@@ -222,7 +222,7 @@ function taskCanFold(block: TaskBlock): boolean {
 	for (let line = block.task.line + 1; line <= block.endLine; line++) {
 		const item = block.items.find((entry) => entry.line === line);
 		const kind = item?.command?.kind;
-		if (kind === 'collapsed' || kind === 'created') continue;
+		if (kind === 'collapsed' || kind === 'created' || kind === 'order') continue;
 		return true;
 	}
 	return false;

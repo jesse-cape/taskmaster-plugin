@@ -21,6 +21,7 @@ import type { DateOrder } from './date-order';
 import { buildDataTagDecorations } from './data-tag';
 import { buildCommandsBarDecorations } from './commands-bar';
 import { buildDueDateDecorations } from './due-decorations';
+import { taskDragExtension } from './drag-decorations';
 import { buildFoldDecorations } from './fold-decorations';
 import { taskFoldSync } from './fold-sync';
 import { applyToView, contextForView, readView } from './editing';
@@ -43,6 +44,7 @@ export function taskmasterExtensions(): Extension {
 		dataTagPlugin(),
 		dueDatePlugin(),
 		foldPlugin(),
+		taskDragExtension(),
 		taskFoldSync(),
 		commandsBarPlugin(),
 		taskKeymap(),

@@ -134,6 +134,34 @@
 	background: var(--background-modifier-hover);
 }
 
+.markdown-source-view.mod-cm6 .taskmaster-drag {
+	display: inline-flex;
+	align-items: center;
+	margin-right: 0.25em;
+	color: var(--text-muted);
+	font-size: 0.8em;
+	letter-spacing: -0.15em;
+	line-height: 1;
+	cursor: grab;
+	user-select: none;
+	touch-action: none;
+	vertical-align: baseline;
+}
+
+.markdown-source-view.mod-cm6 .cm-editor.taskmaster-dragging,
+.markdown-source-view.mod-cm6 .cm-editor.taskmaster-dragging .cm-line,
+.markdown-source-view.mod-cm6 .cm-editor.taskmaster-dragging .taskmaster-drag {
+	cursor: grabbing;
+}
+
+.markdown-source-view.mod-cm6 .cm-line.taskmaster-drop-before {
+	box-shadow: inset 0 2px 0 var(--interactive-accent);
+}
+
+.markdown-source-view.mod-cm6 .cm-line.taskmaster-drop-after {
+	box-shadow: inset 0 -2px 0 var(--interactive-accent);
+}
+
 .markdown-source-view.mod-cm6 .taskmaster-fold {
 	display: inline-flex;
 	align-items: center;
