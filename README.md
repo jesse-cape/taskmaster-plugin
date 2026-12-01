@@ -1,8 +1,9 @@
 # Taskmaster
 
-Markdown tasks can hold nested list items. A slash command on one of those items ties it to the task above.
+Tasks for this plugin live in a todo list. Type `/todo` on its own line and press **Enter** to open the list and insert the first task. The editor draws a rounded rectangle around the list so the tasks inside it stay visually together.
 
 ```markdown
+/todo
 - [ ] Buy milk
   - pack a bag
   - /desc oat and whole
@@ -23,7 +24,7 @@ A description or channel line shows a data tag in place of the slash command. Th
 
 **DESC** uses a faded grey-blue background and light blue text. **CHAN** uses a faded grey-orange background and light orange text. Change either color under **Settings → Taskmaster**.
 
-**Enter** on the task, or on any line nested under it, inserts the next task at that task's indentation, after the nested lines. Enter in the middle of a task title still splits the title.
+**Enter** on the task, or on any line nested under it, inserts the next task at that task's indentation, after the nested lines. Enter in the middle of a task title still splits the title. A task outside a `/todo` list is left to Obsidian.
 
 **Tab** and **Shift+Tab** move the task and its nested lines together. **Cmd/Ctrl+Enter** on a nested line toggles the task checkbox. The command **Add description** inserts a `/desc` bullet.
 

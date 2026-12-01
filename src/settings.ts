@@ -28,6 +28,13 @@ const COLOR_VARS: Record<keyof TaskmasterSettings, string> = {
 	chanText: '--taskmaster-chan-text',
 };
 
+const COLOR_KEYS = [
+	'descBackground',
+	'descText',
+	'chanBackground',
+	'chanText',
+] as const satisfies readonly (keyof TaskmasterSettings)[];
+
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const styledDocuments = new Set<Document>();
 
@@ -49,7 +56,7 @@ export function applyDataTagColors(settings: TaskmasterSettings, doc?: Document)
 	}
 	for (const styled of styledDocuments) {
 		const root = styled.documentElement;
-		for (const key of colorKeys()) {
+		for (const key of COLOR_KEYS) {
 			root.style.setProperty(COLOR_VARS[key], hexOr(settings[key], DEFAULT_SETTINGS[key]));
 		}
 	}
@@ -57,7 +64,7 @@ export function applyDataTagColors(settings: TaskmasterSettings, doc?: Document)
 
 export function clearDataTagColors(): void {
 	for (const doc of styledDocuments) {
-		for (const key of colorKeys()) {
+		for (const key of COLOR_KEYS) {
 			doc.documentElement.style.removeProperty(COLOR_VARS[key]);
 		}
 	}
@@ -123,12 +130,8 @@ function colorControl(
 	};
 }
 
-function colorKeys(): (keyof TaskmasterSettings)[] {
-	return ['descBackground', 'descText', 'chanBackground', 'chanText'];
-}
-
-function isColorKey(key: string): key is keyof TaskmasterSettings {
-	return colorKeys().some((colorKey) => colorKey === key);
+function isColorKey(key: string): key is (typeof COLOR_KEYS)[number] {
+	return (COLOR_KEYS as readonly string[]).includes(key);
 }
 
 function hexOr(value: unknown, fallback: string): string {

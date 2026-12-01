@@ -1,5 +1,6 @@
-import { shiftIndent, type DocumentState } from './text';
-import { subtreeEnd, taskBlockAt, type TaskLine } from './task-block';
+import { subtreeEnd, taskBlockAt, type LocatedTask, type TaskLine } from './task-block';
+import { leadingWhitespace, shiftIndent, type DocumentState } from './text';
+import { todoListAt, type TodoList } from './todo-list';
 
 export interface EditorContext {
 	indentUnit: string;
@@ -7,11 +8,16 @@ export interface EditorContext {
 }
 
 /**
- * Enter inside a task that has nested lines starts the next task after the whole
- * block, at that task's indentation.
+ * Enter at the end of an empty `/todo` line inserts the first task.
+ * Enter inside a task that has nested lines starts the next task after the
+ * whole block, at that task's indentation.
  */
 export function tryEnter(state: DocumentState, ctx: EditorContext): DocumentState | null {
-	const found = taskBlockAt(state.lines, state.cursor.line, ctx.tabSize);
+	const list = todoListAt(state.lines, state.cursor.line, ctx.tabSize);
+	if (!list) return null;
+	if (state.cursor.line === list.headerLine) return enterOnTodoHeader(state, list);
+
+	const found = taskInList(state, ctx, list);
 	if (!found || found.block.endLine === found.block.task.line) return null;
 
 	if (!found.onNested) {
@@ -20,23 +26,17 @@ export function tryEnter(state: DocumentState, ctx: EditorContext): DocumentStat
 		if (found.block.task.text.trim().length === 0) return null;
 	}
 
-	const newLine = formatNewTask(found.block.task);
-	const insertAt = found.block.endLine + 1;
-	const lines = state.lines.slice();
-	lines.splice(insertAt, 0, newLine);
-	return { lines, cursor: { line: insertAt, ch: newLine.length } };
+	return insertLine(state, found.block.endLine + 1, formatNewTask(found.block.task));
 }
 
 /** Shift-Enter inserts a plain nested bullet. Slash commands are typed into that bullet. */
 export function tryShiftEnter(state: DocumentState, ctx: EditorContext): DocumentState | null {
-	const found = taskBlockAt(state.lines, state.cursor.line, ctx.tabSize);
+	const found = taskAtCursor(state, ctx);
 	if (!found) return null;
 
 	const insertAt = subtreeEnd(state.lines, state.cursor.line, ctx.tabSize) + 1;
 	const bullet = `${nestedIndent(found, state.lines[state.cursor.line] ?? '', ctx)}- `;
-	const lines = state.lines.slice();
-	lines.splice(insertAt, 0, bullet);
-	return { lines, cursor: { line: insertAt, ch: bullet.length } };
+	return insertLine(state, insertAt, bullet);
 }
 
 /** Insert a `/desc` bullet under the current task, or move onto the first one. */
@@ -44,7 +44,7 @@ export function tryAddDescription(
 	state: DocumentState,
 	ctx: EditorContext,
 ): DocumentState | null {
-	const found = taskBlockAt(state.lines, state.cursor.line, ctx.tabSize);
+	const found = taskAtCursor(state, ctx);
 	if (!found) return null;
 
 	const existing = found.block.items.find((item) => item.command?.kind === 'description');
@@ -54,10 +54,7 @@ export function tryAddDescription(
 	}
 
 	const bullet = `${found.block.task.indent}${ctx.indentUnit}- /desc `;
-	const insertAt = found.block.endLine + 1;
-	const lines = state.lines.slice();
-	lines.splice(insertAt, 0, bullet);
-	return { lines, cursor: { line: insertAt, ch: bullet.length } };
+	return insertLine(state, found.block.endLine + 1, bullet);
 }
 
 /** Tab and Shift-Tab move a task and every nested line under it together. */
@@ -66,7 +63,7 @@ export function tryIndent(
 	ctx: EditorContext,
 	direction: 1 | -1,
 ): DocumentState | null {
-	const found = taskBlockAt(state.lines, state.cursor.line, ctx.tabSize);
+	const found = taskAtCursor(state, ctx);
 	if (!found || found.block.endLine === found.block.task.line) return null;
 	return indentBlock(state, ctx, direction, found.block.task.line, found.block.endLine);
 }
@@ -76,7 +73,7 @@ export function tryIndent(
  * A description's detail text is joined onto the task title.
  */
 export function tryBackspace(state: DocumentState, ctx: EditorContext): DocumentState | null {
-	const found = taskBlockAt(state.lines, state.cursor.line, ctx.tabSize);
+	const found = taskAtCursor(state, ctx);
 	const nested = found?.nested;
 	if (!found?.onNested || !nested?.command) return null;
 	if (state.cursor.ch > nested.contentStart) return null;
@@ -98,7 +95,7 @@ export function tryToggleCheckbox(
 	state: DocumentState,
 	ctx: EditorContext,
 ): DocumentState | null {
-	const found = taskBlockAt(state.lines, state.cursor.line, ctx.tabSize);
+	const found = taskAtCursor(state, ctx);
 	if (!found?.onNested) return null;
 
 	const taskIndex = found.block.task.line;
@@ -111,6 +108,39 @@ export function tryToggleCheckbox(
 	return { lines, cursor: state.cursor };
 }
 
+function enterOnTodoHeader(state: DocumentState, list: TodoList): DocumentState | null {
+	const header = state.lines[list.headerLine] ?? '';
+	if (state.cursor.ch < header.length || list.tasks.length > 0) return null;
+	return insertLine(state, list.headerLine + 1, `${list.indent}- [ ] `);
+}
+
+function insertLine(state: DocumentState, index: number, text: string): DocumentState {
+	const lines = state.lines.slice();
+	lines.splice(index, 0, text);
+	return { lines, cursor: { line: index, ch: text.length } };
+}
+
+/** Task under the cursor when that task sits in a list body. The `/todo` line is not a task. */
+function taskAtCursor(state: DocumentState, ctx: EditorContext): LocatedTask | null {
+	const list = todoListAt(state.lines, state.cursor.line, ctx.tabSize);
+	if (!list || state.cursor.line === list.headerLine) return null;
+	return taskInList(state, ctx, list);
+}
+
+function taskInList(
+	state: DocumentState,
+	ctx: EditorContext,
+	list: TodoList,
+): LocatedTask | null {
+	const found = taskBlockAt(state.lines, state.cursor.line, ctx.tabSize);
+	if (!found || !listOwns(list, found)) return null;
+	return found;
+}
+
+function listOwns(list: TodoList, found: LocatedTask): boolean {
+	return found.block.task.line > list.headerLine && found.block.endLine <= list.endLine;
+}
+
 function nestedIndent(
 	found: NonNullable<ReturnType<typeof taskBlockAt>>,
 	currentLine: string,
@@ -118,7 +148,7 @@ function nestedIndent(
 ): string {
 	if (found.nested) return found.nested.indent;
 	if (found.onNested) {
-		const indent = /^[ \t]*/.exec(currentLine)?.[0] ?? '';
+		const indent = leadingWhitespace(currentLine);
 		if (indent.length > 0) return indent;
 	}
 	return `${found.block.task.indent}${ctx.indentUnit}`;
@@ -143,7 +173,7 @@ function indentBlock(
 	const cursorLine = state.cursor.line;
 	const current = state.lines[cursorLine] ?? '';
 	const updated = lines[cursorLine] ?? '';
-	const delta = leadingLength(updated) - leadingLength(current);
+	const delta = leadingWhitespace(updated).length - leadingWhitespace(current).length;
 	return {
 		lines,
 		cursor: {
@@ -151,10 +181,6 @@ function indentBlock(
 			ch: Math.max(0, state.cursor.ch + delta),
 		},
 	};
-}
-
-function leadingLength(line: string): number {
-	return /^[ \t]*/.exec(line)?.[0].length ?? 0;
 }
 
 function formatNewTask(task: TaskLine): string {

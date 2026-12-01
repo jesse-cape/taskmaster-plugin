@@ -19,6 +19,7 @@ import {
 import { buildDataTagDecorations, editingLinesKey } from './data-tag';
 import { applyToView, contextForView, readView } from './editing';
 import type { DocumentState } from './text';
+import { buildTodoListDecorations } from './todo-border';
 
 const BLOCKED_SYNTAX = new Set([
 	'FencedCode',
@@ -29,7 +30,7 @@ const BLOCKED_SYNTAX = new Set([
 ]);
 
 export function taskmasterExtensions(): Extension {
-	return [commandLinePlugin(), taskKeymap()];
+	return [todoListPlugin(), dataTagPlugin(), taskKeymap()];
 }
 
 function taskKeymap(): Extension {
@@ -124,7 +125,26 @@ interface SyntaxWalk {
 	parent: SyntaxWalk | null;
 }
 
-function commandLinePlugin(): Extension {
+function todoListPlugin(): Extension {
+	return ViewPlugin.fromClass(
+		class {
+			decorations: DecorationSet;
+
+			constructor(view: EditorView) {
+				this.decorations = buildTodoListDecorations(view);
+			}
+
+			update(update: ViewUpdate): void {
+				if (update.docChanged || update.viewportChanged) {
+					this.decorations = buildTodoListDecorations(update.view);
+				}
+			}
+		},
+		{ decorations: (value) => value.decorations },
+	);
+}
+
+function dataTagPlugin(): Extension {
 	return ViewPlugin.fromClass(
 		class {
 			decorations: DecorationSet;

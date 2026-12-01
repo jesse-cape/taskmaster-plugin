@@ -1,6 +1,6 @@
 # Taskmaster
 
-Obsidian community plugin. Markdown tasks can hold any number of nested list items. A slash command on a nested bullet associates that line with the task above it.
+Obsidian community plugin. A `/todo` line opens a todo list. The tasks in that list can hold any number of nested list items. A slash command on a nested bullet associates that line with the task above it.
 
 Manifest id is `taskmaster-plugin`. Do not change it. Version is `0.1.0` and has not been published to the community catalog. `minAppVersion` is `1.13.0` because the settings tab uses the declarative settings API.
 
@@ -9,12 +9,23 @@ User-facing usage is in `README.md`. This file is the behavior contract for code
 ## Current requirements
 
 ```markdown
+/todo
 - [ ] Buy milk
   - pack a bag
   - /desc oat and whole
   - /channel groceries
 - [ ] 
 ```
+
+### Todo list
+
+A todo list line is optional indent plus `/todo` and nothing else. Matching is case-insensitive, and `/todos` is not a list. The list holds every following task whose indent is at least the `/todo` line's indent, including blank lines between those tasks. A non-task line, a fence, or another `/todo` line ends it. Tasks outside a list are ordinary markdown: every key below is left to Obsidian.
+
+The editor draws one rounded rectangle around the header and the lines inside the list. The `/todo` text stays visible. That header is where sorting controls will go. Do not add them until a task has sort fields, and do not invent those fields.
+
+A nested `/todo` line ends the task block above it and starts its own list.
+
+**Enter** at the end of a `/todo` line whose list has no tasks yet inserts `{header indent}- [ ] ` on the next line, with the cursor at the end. Enter in the middle of `/todo`, or on a `/todo` line that already has tasks, is left to Obsidian.
 
 ### Task line
 
@@ -59,7 +70,7 @@ Fenced code blocks are not tasks. The editor keymap also skips read-only editors
 
 ### Editing
 
-Return control to Obsidian (`null` from the pure editors) whenever a case below does not match. Do not replace Obsidian's normal list continuation for a task that has no nested lines.
+Return control to Obsidian (`null` from the pure editors) whenever a case below does not match. These keys apply only inside a `/todo` list. Do not replace Obsidian's normal list continuation for a task that has no nested lines.
 
 | Input | When | Result |
 | --- | --- | --- |
@@ -89,15 +100,18 @@ src/main.ts                 lifecycle, keymap, commands, settings
 src/settings.ts             data-tag colors and the settings tab
 src/commands.ts             add-description
 src/editor/task-block.ts    parse a task, nested lines, slash commands, and the replaced term
+src/editor/todo-list.ts     the /todo container and the task blocks it owns
+src/editor/todo-border.ts   rounded rectangle around a todo list
+src/editor/visible-lines.ts lines from the start of the note through the viewport
 src/editor/actions.ts       Enter, Shift+Enter, Tab, Backspace, toggle
 src/editor/text.ts          indent width and line splices
 src/editor/editing.ts       apply a pure edit to an Obsidian editor or CodeMirror
 src/editor/data-tag.ts      DESC and CHAN widgets
-src/editor/extension.ts     keymap and data-tag decorations
+src/editor/extension.ts     keymap, data-tag decorations, and the list border
 tests/actions.test.ts       behavior contract; run with npm test
 ```
 
-`styles.css` paints `.taskmaster-data-tag-description` and `.taskmaster-data-tag-channel` from the CSS variables in `settings.ts`. The tag is the only colored part of the line.
+`styles.css` paints `.taskmaster-data-tag-description` and `.taskmaster-data-tag-channel` from the CSS variables in `settings.ts`. The tag is the only colored part of its line. `.taskmaster-todo-list` draws the list border on `.cm-line`.
 
 When a key is handled, the CodeMirror selection is a position in the document after the change. Keep `changedLines` and the cursor offset in sync; `tests/actions.test.ts` checks that the splice reproduces the new lines.
 
@@ -106,6 +120,7 @@ When a key is handled, the CodeMirror selection is a position in the document af
 - Renaming the following numbered tasks after Enter
 - A channel directory, picker, or validation of channel names
 - Recognizing the old plain-text `Description` label. Only slash commands associate a line.
+- Sorting a `/todo` list, or any sort field on a task. The header is reserved for that control.
 - Dates, priorities, filters, or a task query view
 - Network calls, telemetry, or syncing vault text anywhere
 

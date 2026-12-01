@@ -27,9 +27,9 @@ export interface TaskCommand {
 
 export interface CommandTerm {
 	kind: CommandKind;
-	/** Column of the leading slash. */
+	/** Index of the leading slash in the line. */
 	from: number;
-	/** Column after the command word, an optional colon, and one trailing space or tab. */
+	/** Index after the command word, an optional colon, and one trailing space or tab. */
 	to: number;
 }
 
@@ -38,7 +38,7 @@ export interface NestedItem {
 	indent: string;
 	marker: string;
 	text: string;
-	/** Column where the bullet text starts. */
+	/** Index where the bullet text starts. */
 	contentStart: number;
 	command: TaskCommand | null;
 }
@@ -57,6 +57,7 @@ export interface LocatedTask {
 	nested: NestedItem | null;
 }
 
+const TODO_HEADER = /^(\s*)\/todo\s*$/i;
 const TASK_PATTERN = /^(\s*)([-*+]|\d+[.)])\s+\[([ xX])\]\s?(.*)$/;
 const BULLET_PATTERN = /^(\s*)([-*+])(\s+)(.*)$/;
 const FENCE_PATTERN = /^[ \t]{0,3}(```+|~~~+)(.*)$/;
@@ -68,6 +69,13 @@ const COMMANDS: readonly { alias: string; kind: CommandKind }[] = [
 	{ alias: 'c', kind: 'channel' },
 	{ alias: 'd', kind: 'description' },
 ];
+
+/** Leading indent of a `/todo` line, or null when the line is not only that command. */
+export function todoHeaderIndent(line: string): string | null {
+	const match = TODO_HEADER.exec(line);
+	if (!match) return null;
+	return match[1] ?? '';
+}
 
 export function parseTaskLine(line: string, lineNumber: number): TaskLine | null {
 	const match = TASK_PATTERN.exec(line);
@@ -148,7 +156,7 @@ export function taskBlockAt(
 	return locate(lines, task, lineNumber, tabSize);
 }
 
-/** Last line of this line's nested subtree, inclusive. */
+/** Last line of this line's nested subtree, inclusive. A `/todo` line ends it. */
 export function subtreeEnd(
 	lines: readonly string[],
 	lineNumber: number,
@@ -158,8 +166,7 @@ export function subtreeEnd(
 	let end = lineNumber;
 	for (let index = lineNumber + 1; index < lines.length; index++) {
 		const line = lines[index] ?? '';
-		if (line.trim().length === 0) break;
-		if (indentWidth(leadingWhitespace(line), tabSize) <= width) break;
+		if (!staysInBlock(line, width, tabSize)) break;
 		end = index;
 	}
 	return end;
@@ -195,8 +202,7 @@ function collectBlock(lines: readonly string[], task: TaskLine, tabSize: number)
 	let endLine = task.line;
 	for (let index = task.line + 1; index < lines.length; index++) {
 		const line = lines[index] ?? '';
-		if (line.trim().length === 0) break;
-		if (indentWidth(leadingWhitespace(line), tabSize) <= taskWidth) break;
+		if (!staysInBlock(line, taskWidth, tabSize)) break;
 		endLine = index;
 		const nested = parseNestedItem(line, index);
 		if (nested) items.push(nested);
@@ -219,6 +225,12 @@ function owningTask(
 		return lineNumber <= block.endLine ? task : null;
 	}
 	return null;
+}
+
+/** False for a blank line, a `/todo` header, or a same-or-shallower indent. */
+function staysInBlock(line: string, parentWidth: number, tabSize: number): boolean {
+	if (line.trim().length === 0 || todoHeaderIndent(line) !== null) return false;
+	return indentWidth(leadingWhitespace(line), tabSize) > parentWidth;
 }
 
 function nextFenceState(open: string | null, line: string): string | null {

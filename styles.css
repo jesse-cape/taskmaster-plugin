@@ -21,3 +21,22 @@
 	background-color: var(--taskmaster-chan-background, #6b5648);
 	color: var(--taskmaster-chan-text, #ffd2ae);
 }
+
+/* One rounded rectangle around a /todo container. */
+.markdown-source-view.mod-cm6 .cm-line.taskmaster-todo-list {
+	border-left: 1px solid color-mix(in srgb, var(--text-muted) 55%, var(--background-modifier-border));
+	border-right: 1px solid color-mix(in srgb, var(--text-muted) 55%, var(--background-modifier-border));
+	background-color: color-mix(in srgb, var(--text-muted) 8%, transparent);
+}
+
+.markdown-source-view.mod-cm6 .cm-line.taskmaster-todo-list-start {
+	border-top: 1px solid color-mix(in srgb, var(--text-muted) 55%, var(--background-modifier-border));
+	border-top-left-radius: 8px;
+	border-top-right-radius: 8px;
+}
+
+.markdown-source-view.mod-cm6 .cm-line.taskmaster-todo-list-end {
+	border-bottom: 1px solid color-mix(in srgb, var(--text-muted) 55%, var(--background-modifier-border));
+	border-bottom-left-radius: 8px;
+	border-bottom-right-radius: 8px;
+}
