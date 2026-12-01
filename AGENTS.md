@@ -6,6 +6,12 @@ Manifest id is `taskmaster-plugin`. Do not change it. Version is `0.1.0` and has
 
 User-facing usage is in `README.md`. This file is the behavior contract for code changes.
 
+## Repository
+
+This folder is the git root. `origin` is `https://github.com/jesse-cape/taskmaster-plugin` and the default branch is `master`. The remote `sample` is `https://github.com/obsidianmd/obsidian-sample-plugin`. It is the template this plugin started from, not this project's history.
+
+The plugin is unpublished. `versions.json` already maps `0.1.0` to `1.13.0`. `.github/workflows/release.yml` opens a draft release. A catalog release is a non-draft tag of the exact version, with no leading `v`, and separate attachments of `manifest.json`, `main.js`, and `styles.css`, then a pull request to `obsidianmd/obsidian-releases`. Do not tag, release, or open that pull request unless asked.
+
 ## Current requirements
 
 ```markdown
@@ -27,7 +33,7 @@ The editor draws one rounded rectangle around the header and the lines inside th
 
 ### Commands bar
 
-The bar is a row of commands. A command is either a dropdown or a toggle. Only dropdowns are in use so far. Choosing a command rewrites the list. The choice is stored on the `/todo` line.
+The bar is a row of commands. A command is either a dropdown or a toggle. Only dropdowns are in use so far. The menu is custom, not a native select, so choosing the option that is already selected still applies it. Choosing a command rewrites the list. The choice is stored on the `/todo` line.
 
 **SORT BY** is a dropdown.
 
@@ -49,6 +55,10 @@ A blank line between tasks stays with the task above it when the list is reorder
 Each collapsed task stores one nested `- /collapsed` line. That line is not a data tag. A triangle on the task line, or the editor's fold arrow, opens or closes that task. Doing so sets **FOLD** back to **NONE**. A task whose only nested line is `/created` has no triangle and is left unchanged by **COLLAPSE**.
 
 A blank line between tasks stays visible. A nested `/todo` list follows its own FOLD choice. The hidden lines use the same collapse as a due-date source line, and the list border closes on the last visible line.
+
+The `/collapsed` marker and Obsidian's own fold are separate. The marker hides nested lines with `.taskmaster-due-collapsed`. The editor fold is CodeMirror state and is not saved in the note, so a note that looks open on disk can still be folded in the editor. **EXPAND** removes the markers and unfolds every fold inside each top-level task, including a fold that starts on the first nested line rather than on the task line. **COLLAPSE** inserts the markers and folds those tasks in the editor. Choosing **EXPAND** or **COLLAPSE** again, when that value is already stored and the note text does not change, still applies the editor folds. Unfolding uses the exact folded range. A click on the fold gutter is a manual fold: it writes or removes `/collapsed` and sets **FOLD** back to **NONE**.
+
+Do not restore a header-only `expand:none` or `expand:all` hider. A leftover `expand:` token on the header is preserved and ignored. `src/editor/fold-sync.ts` is the only place that reads and writes those editor folds. It dispatches outside the view-plugin update, and it marks its own transactions so they are not read back as a manual fold.
 
 ### Created time
 

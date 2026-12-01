@@ -14,7 +14,7 @@ Tasks for this plugin live in a todo list. Type `/todo` on its own line and pres
 
 The top of the list has a commands bar. **SORT BY** is a dropdown. **NONE** orders tasks by when they were created, oldest first. **DUE** orders them by due date, oldest first, and tasks without a due date follow. The list keeps its written order until you pick one. A task remembers when it was created; that line stays hidden until you put the cursor on it.
 
-**FOLD** is the other dropdown. **NONE** is the default: each task stays as you left it. **EXPAND** opens every task in the list. **COLLAPSE** closes every task that has nested lines. A triangle on a task, or the fold arrow beside it, opens or closes that task alone, and **FOLD** returns to **NONE**.
+**FOLD** is the other dropdown. **NONE** is the default: each task stays as you left it. **EXPAND** opens every task in the list, including a task the editor had folded on its own. **COLLAPSE** closes every task that has nested lines. A triangle on a task, or the fold arrow beside it, opens or closes that task alone, and **FOLD** returns to **NONE**. Choosing **EXPAND** or **COLLAPSE** again applies that choice even when it is already selected. The created-time line and the due-date source line stay hidden until the cursor is on them.
 
 **Shift+Enter** on a task, or on a list item under it, inserts a plain bullet nested under that task. Type a command at the start of the bullet:
 
